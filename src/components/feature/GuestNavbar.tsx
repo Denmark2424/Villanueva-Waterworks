@@ -48,7 +48,96 @@ const GuestNavbar = () => {
           </Link>
 
           <div className="flex items-center gap-1">
-            {navLinks.map((link) => (
+            {/* Desktop links */}
+            <div className="hidden md:flex items-center gap-1">
+              {navLinks.map((link) => (
+                <Link
+                  key={link.path}
+                  to={link.path}
+                  onClick={() => {
+                    if (location.pathname === link.path) {
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                      window.location.reload();
+                    }
+                  }}
+                  className={`px-5 py-2 rounded-full font-semibold transition-all duration-300 whitespace-nowrap cursor-pointer text-sm ${location.pathname === link.path
+                    ? isScrolled
+                      ? 'bg-aqua text-white shadow-md'
+                      : 'bg-white text-ocean'
+                    : isScrolled
+                      ? 'text-ocean hover:bg-aqua/10'
+                      : 'text-white hover:bg-white/10'
+                    }`}
+                >
+                  {link.name}
+                </Link>
+              ))}
+
+              <div className="ml-4 pl-4 border-l border-white/20 flex items-center gap-2">
+                {user ? (
+                  <>
+                    {user.role === 'admin' && (
+                      <Link
+                        to="/4dm1n7p4n3l"
+                        className={`px-5 py-2 rounded-full font-semibold text-sm transition-all duration-300 whitespace-nowrap cursor-pointer ${isScrolled
+                          ? 'bg-ocean text-white shadow-md hover:bg-ocean-light'
+                          : 'bg-white text-ocean hover:bg-white/90 shadow-lg'
+                          }`}
+                      >
+                        Dashboard
+                      </Link>
+                    )}
+                    <button
+                      onClick={logout}
+                      className={`px-5 py-2 rounded-full font-semibold text-sm transition-all duration-300 whitespace-nowrap cursor-pointer border ${isScrolled
+                        ? 'border-ocean text-ocean hover:bg-ocean/5'
+                        : 'border-white text-white hover:bg-white/10'
+                        }`}
+                    >
+                      Logout
+                    </button>
+                  </>
+                ) : (
+                  <Link
+                    to="/4cc355l0g1n"
+                    className={`px-6 py-2 rounded-full font-bold text-sm transition-all duration-300 whitespace-nowrap cursor-pointer ${isScrolled
+                      ? 'bg-aqua text-white shadow-md hover:bg-aqua-light'
+                      : 'bg-white text-ocean hover:bg-white/90 shadow-lg'
+                      }`}
+                  >
+                    Login
+                  </Link>
+                )}
+              </div>
+            </div>
+
+            {/* Mobile menu button */}
+            <MobileMenu isScrolled={isScrolled} navLinks={navLinks} user={user} logout={logout} location={location} />
+          </div>
+        </div>
+      </div>
+    </nav>
+  );
+};
+
+// MobileMenu as a small inner component to keep file concise
+const MobileMenu = ({ isScrolled, navLinks, user, logout, location }: any) => {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="md:hidden">
+      <button
+        onClick={() => setOpen((s) => !s)}
+        aria-label="Toggle menu"
+        className={`p-2 rounded-md transition-colors ${isScrolled ? 'text-ocean bg-white/10' : 'text-white bg-white/10'}`}
+      >
+        <i className={`ri-menu-line text-2xl`}></i>
+      </button>
+
+      {open && (
+        <div className="fixed inset-x-4 top-16 bg-white text-ocean rounded-lg shadow-lg p-4 z-40">
+          <div className="flex flex-col">
+            {navLinks.map((link: any) => (
               <Link
                 key={link.path}
                 to={link.path}
@@ -58,59 +147,28 @@ const GuestNavbar = () => {
                     window.location.reload();
                   }
                 }}
-                className={`px-5 py-2 rounded-full font-semibold transition-all duration-300 whitespace-nowrap cursor-pointer text-sm ${location.pathname === link.path
-                  ? isScrolled
-                    ? 'bg-aqua text-white shadow-md'
-                    : 'bg-white text-ocean'
-                  : isScrolled
-                    ? 'text-ocean hover:bg-aqua/10'
-                    : 'text-white hover:bg-white/10'
-                  }`}
+                className="px-4 py-2 rounded-md font-medium hover:bg-gray-100"
               >
                 {link.name}
               </Link>
             ))}
 
-            <div className="ml-4 pl-4 border-l border-white/20 flex items-center gap-2">
+            <div className="mt-2 border-t pt-2">
               {user ? (
                 <>
                   {user.role === 'admin' && (
-                    <Link
-                      to="/4dm1n7p4n3l"
-                      className={`px-5 py-2 rounded-full font-semibold text-sm transition-all duration-300 whitespace-nowrap cursor-pointer ${isScrolled
-                        ? 'bg-ocean text-white shadow-md hover:bg-ocean-light'
-                        : 'bg-white text-ocean hover:bg-white/90 shadow-lg'
-                        }`}
-                    >
-                      Dashboard
-                    </Link>
+                    <Link to="/4dm1n7p4n3l" className="block px-4 py-2 rounded-md font-medium hover:bg-gray-100">Dashboard</Link>
                   )}
-                  <button
-                    onClick={logout}
-                    className={`px-5 py-2 rounded-full font-semibold text-sm transition-all duration-300 whitespace-nowrap cursor-pointer border ${isScrolled
-                      ? 'border-ocean text-ocean hover:bg-ocean/5'
-                      : 'border-white text-white hover:bg-white/10'
-                      }`}
-                  >
-                    Logout
-                  </button>
+                  <button onClick={() => logout()} className="w-full text-left px-4 py-2 rounded-md font-medium hover:bg-gray-100">Logout</button>
                 </>
               ) : (
-                <Link
-                  to="/4cc355l0g1n"
-                  className={`px-6 py-2 rounded-full font-bold text-sm transition-all duration-300 whitespace-nowrap cursor-pointer ${isScrolled
-                    ? 'bg-aqua text-white shadow-md hover:bg-aqua-light'
-                    : 'bg-white text-ocean hover:bg-white/90 shadow-lg'
-                    }`}
-                >
-                  Login
-                </Link>
+                <Link to="/4cc355l0g1n" className="block px-4 py-2 rounded-md font-medium hover:bg-gray-100">Login</Link>
               )}
             </div>
           </div>
         </div>
-      </div>
-    </nav>
+      )}
+    </div>
   );
 };
 

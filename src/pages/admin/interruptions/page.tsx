@@ -340,10 +340,17 @@ const AdminInterruptionsPage = () => {
                     className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm cursor-pointer transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500'}`}
                   >
                     <option value="">Select barangay</option>
-                    <option value="Katipunan">Katipunan</option>
-                    <option value="Poblacion 3">Poblacion 3</option>
-                    <option value="Dayawan">Dayawan</option>
                     <option value="Balacanas">Balacanas</option>
+                    <option value="Dayawan">Dayawan</option>
+                    <option value="Imelda">Imelda</option>
+                    <option value="Katipunan">Katipunan</option>
+                    <option value="Kimaya">Kimaya</option>
+                    <option value="Looc">Looc</option>
+                    <option value="Poblacion 1">Poblacion 1</option>
+                    <option value="Poblacion 2">Poblacion 2</option>
+                    <option value="Poblacion 3">Poblacion 3</option>
+                    <option value="San Martin">San Martin</option>
+                    <option value="Tambobong">Tambobong</option>
                   </select>
                 </div>
 

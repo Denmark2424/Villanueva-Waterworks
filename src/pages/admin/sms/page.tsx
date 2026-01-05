@@ -83,8 +83,15 @@ const AdminSMSPage = () => {
     const fallbackBarangays = [
       { id: 'balacanas', name: 'Balacanas' },
       { id: 'dayawan', name: 'Dayawan' },
+      { id: 'imelda', name: 'Imelda' },
       { id: 'katipunan', name: 'Katipunan' },
-      { id: 'poblacion-3', name: 'Poblacion 3' }
+      { id: 'kimaya', name: 'Kimaya' },
+      { id: 'looc', name: 'Looc' },
+      { id: 'poblacion-1', name: 'Poblacion 1' },
+      { id: 'poblacion-2', name: 'Poblacion 2' },
+      { id: 'poblacion-3', name: 'Poblacion 3' },
+      { id: 'san-martin', name: 'San Martin' },
+      { id: 'tambobong', name: 'Tambobong' }
     ];
 
     try {

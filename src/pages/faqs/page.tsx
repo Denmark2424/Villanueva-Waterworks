@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import GuestLayout from '../../components/feature/GuestLayout';
 
 const FAQsPage = () => {
@@ -78,12 +79,12 @@ const FAQsPage = () => {
           <p className="text-gray-600 text-lg mb-8 max-w-2xl mx-auto leading-relaxed">
             Can't find the answer you're looking for? Our customer support team is ready to help you with any inquiries.
           </p>
-          <a
-            href="/about"
+          <Link
+            to="/1nf04b0ut"
             className="inline-block px-10 py-4 bg-aqua text-white font-bold rounded-full hover:bg-ocean transition-all duration-300 shadow-xl hover:shadow-2xl hover:-translate-y-1 whitespace-nowrap cursor-pointer"
           >
             Contact Us
-          </a>
+          </Link>
         </div>
       </section>
     </GuestLayout>

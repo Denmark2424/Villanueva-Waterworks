@@ -1,7 +1,12 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 
-const AdminSidebar = () => {
+interface AdminSidebarProps {
+  isOpen?: boolean;
+  onClose?: () => void;
+}
+
+const AdminSidebar = ({ isOpen = false, onClose }: AdminSidebarProps) => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
@@ -20,7 +25,15 @@ const AdminSidebar = () => {
   };
 
   return (
-    <aside className="fixed left-0 top-0 h-screen w-72 bg-ocean text-white flex flex-col shadow-2xl z-50">
+    <aside
+      className={`fixed left-0 top-0 h-screen w-72 bg-ocean text-white flex flex-col shadow-2xl z-50 transform transition-transform duration-300 ${isOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0 lg:static lg:h-auto`}
+    >
+      {/* Mobile close button */}
+      <div className="lg:hidden p-4 flex justify-end">
+        <button onClick={onClose} aria-label="Close sidebar" className="p-2 rounded-md bg-white/10 hover:bg-white/20">
+          <i className="ri-close-line text-lg"></i>
+        </button>
+      </div>
       <div className="p-6 border-b border-white/10">
         <div className="flex items-center gap-3 mb-2">
           <img
@@ -40,6 +53,7 @@ const AdminSidebar = () => {
           <Link
             key={item.path}
             to={item.path}
+            onClick={() => onClose && onClose()}
             className={`flex items-center gap-4 px-6 py-4 transition-all duration-300 cursor-pointer ${location.pathname === item.path
               ? 'bg-aqua border-l-4 border-white text-white'
               : 'text-white/80 hover:bg-white/10 hover:text-white'
