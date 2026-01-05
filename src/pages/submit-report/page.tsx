@@ -104,35 +104,38 @@ const SubmitReportPage = () => {
     <GuestLayout>
       <div className="bg-gray-50 flex-1">
         {/* Header Section */}
-        <section className="relative pt-32 pb-20 bg-gradient-to-br from-ocean to-aqua">
-          <div className="max-w-7xl mx-auto px-6 text-center">
-            <div className="flex items-center justify-center gap-2 mb-4">
-              <i className="ri-drop-line text-white text-3xl"></i>
-              <span className="text-white/90 font-semibold text-sm uppercase tracking-wider">Quick Report</span>
+        <section className="relative pt-16 pb-12 sm:pt-24 sm:pb-16 bg-gradient-to-br from-ocean to-aqua">
+          <div className="app-container text-center">
+            <div className="flex items-center justify-center gap-2 mb-3">
+              <i className="ri-drop-line text-white text-2xl"></i>
+              <span className="text-white/90 font-semibold text-xs uppercase tracking-wider">Quick Report</span>
             </div>
-            <h1 className="font-serif font-bold text-white text-5xl md:text-6xl mb-4">
+            <h1 className="font-serif font-bold text-white text-3xl sm:text-4xl md:text-5xl mb-2">
               Report an Incident
             </h1>
-            <p className="text-white/90 text-lg max-w-2xl mx-auto">
+            <p className="text-white/90 text-sm sm:text-base max-w-2xl mx-auto">
               Help us serve you better by reporting water-related issues in your area
             </p>
           </div>
         </section>
 
         {/* Form Section */}
-        <section className="py-16">
-          <div className="max-w-4xl mx-auto px-6">
-            <div className="bg-white rounded-3xl shadow-xl p-8 md:p-12 border border-gray-100">
-              <form onSubmit={handleSubmit} className="space-y-8">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                  <div className="space-y-2">
-                    <label className="block text-sm font-bold text-ocean uppercase tracking-wider">Incident Type</label>
+        <section className="py-8 sm:py-12">
+          <div className="app-container">
+            <div className="bg-white rounded-2xl shadow-xl p-6 sm:p-8 md:p-10 border border-gray-100">
+              <form onSubmit={handleSubmit} className="space-y-6" aria-labelledby="report-form-title">
+                <h2 id="report-form-title" className="sr-only">Incident Report Form</h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
+                  <div className="space-y-1">
+                    <label htmlFor="incidentType" className="block text-xs font-semibold text-ocean uppercase tracking-wide">Incident Type <span aria-hidden className="text-red-500">*</span></label>
                     <select
+                      id="incidentType"
                       name="incidentType"
                       value={formData.incidentType}
                       onChange={handleChange}
                       required
-                      className="w-full px-5 py-4 bg-gray-50 border border-gray-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-aqua focus:border-transparent transition-all duration-300"
+                      aria-required="true"
+                      className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua focus:border-transparent transition-all duration-150"
                     >
                       <option value="">Select incident type</option>
                       <option value="Low Pressure">Low Pressure</option>
@@ -144,14 +147,16 @@ const SubmitReportPage = () => {
                     </select>
                   </div>
 
-                  <div className="space-y-2">
-                    <label className="block text-sm font-bold text-ocean uppercase tracking-wider">Barangay</label>
+                  <div className="space-y-1">
+                    <label htmlFor="barangay" className="block text-xs font-semibold text-ocean uppercase tracking-wide">Barangay <span aria-hidden className="text-red-500">*</span></label>
                     <select
+                      id="barangay"
                       name="barangay"
                       value={formData.barangay}
                       onChange={handleChange}
                       required
-                      className="w-full px-5 py-4 bg-gray-50 border border-gray-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-aqua focus:border-transparent transition-all duration-300"
+                      aria-required="true"
+                      className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua focus:border-transparent transition-all duration-150"
                     >
                       <option value="">Select barangay</option>
                       <option value="Balacanas">Balacanas</option>
@@ -168,22 +173,24 @@ const SubmitReportPage = () => {
                     </select>
                   </div>
 
-                  <div className="space-y-2">
-                    <label className="block text-sm font-bold text-ocean uppercase tracking-wider">Address</label>
+                  <div className="space-y-1">
+                    <label htmlFor="address" className="block text-xs font-semibold text-ocean uppercase tracking-wide">Address <span aria-hidden className="text-red-500">*</span></label>
                     <input
+                      id="address"
                       type="text"
                       name="address"
                       value={formData.address}
                       onChange={handleChange}
                       required
                       placeholder="Enter complete address"
-                      className="w-full px-5 py-4 bg-gray-50 border border-gray-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-aqua focus:border-transparent transition-all duration-300"
+                      className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua focus:border-transparent transition-all duration-150"
                     />
                   </div>
 
-                  <div className="space-y-2">
-                    <label className="block text-sm font-bold text-ocean uppercase tracking-wider">Contact Number</label>
+                  <div className="space-y-1">
+                    <label htmlFor="contact" className="block text-xs font-semibold text-ocean uppercase tracking-wide">Contact Number <span aria-hidden className="text-red-500">*</span></label>
                     <input
+                      id="contact"
                       type="tel"
                       name="contact"
                       value={formData.contact}
@@ -192,76 +199,84 @@ const SubmitReportPage = () => {
                       placeholder="09XX XXX XXXX"
                       maxLength={11}
                       pattern="[0-9]{11}"
-                      className="w-full px-5 py-4 bg-gray-50 border border-gray-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-aqua focus:border-transparent transition-all duration-300"
+                      inputMode="tel"
+                      className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua focus:border-transparent transition-all duration-150"
                     />
                   </div>
 
-                  <div className="space-y-2">
-                    <label className="block text-sm font-bold text-ocean uppercase tracking-wider">Your Name</label>
+                  <div className="space-y-1">
+                    <label htmlFor="name" className="block text-xs font-semibold text-ocean uppercase tracking-wide">Your Name <span aria-hidden className="text-red-500">*</span></label>
                     <input
+                      id="name"
                       type="text"
                       name="name"
                       value={formData.name}
                       onChange={handleChange}
                       required
                       placeholder="Enter your full name"
-                      className="w-full px-5 py-4 bg-gray-50 border border-gray-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-aqua focus:border-transparent transition-all duration-300"
+                      className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua focus:border-transparent transition-all duration-150"
                     />
                   </div>
 
-                  <div className="space-y-2">
-                    <label className="block text-sm font-bold text-ocean uppercase tracking-wider">Upload Picture</label>
+                  <div className="space-y-1">
+                    <label htmlFor="image-upload" className="block text-xs font-semibold text-ocean uppercase tracking-wide">Upload Picture</label>
                     <div className="relative">
                       <input
                         type="file"
                         accept="image/*"
                         onChange={handleImageChange}
-                        className="hidden"
+                        className="sr-only"
                         id="image-upload"
+                        aria-describedby="image-help"
                       />
                       <label
                         htmlFor="image-upload"
-                        className="w-full px-5 py-4 bg-gray-50 border-2 border-dashed border-gray-200 rounded-2xl flex items-center justify-center gap-2 cursor-pointer hover:border-aqua hover:bg-aqua/5 transition-all duration-300 group"
+                        role="button"
+                        aria-label="Choose an image to upload"
+                        className="w-full px-4 py-3 bg-gray-50 border-2 border-dashed border-gray-200 rounded-xl flex items-center justify-center gap-3 cursor-pointer hover:border-aqua hover:bg-aqua/5 transition-all duration-150"
                       >
-                        <i className="ri-image-add-line text-gray-400 text-2xl group-hover:text-aqua transition-colors"></i>
-                        <span className="text-sm text-gray-500 font-medium">
+                        <i className="ri-image-add-line text-gray-400 text-xl"></i>
+                        <span className="text-sm text-gray-600 font-medium">
                           {imageFile ? imageFile.name : 'Choose an image'}
                         </span>
                       </label>
                     </div>
+                    <p id="image-help" className="text-xs text-gray-400 mt-1">Optional. Max 5MB. JPG or PNG preferred.</p>
                     {imagePreview && (
-                      <div className="mt-3 relative">
+                      <div className="mt-2 relative">
                         <img
                           src={imagePreview}
-                          alt="Preview"
-                          className="w-full h-40 object-cover rounded-2xl shadow-md"
+                          alt="Uploaded incident preview"
+                          className="w-full h-36 sm:h-40 object-cover rounded-xl shadow-md"
                         />
                         <button
                           type="button"
                           onClick={removeImage}
-                          className="absolute top-2 right-2 w-10 h-10 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600 transition-all shadow-lg cursor-pointer hover:scale-110"
+                          aria-label="Remove uploaded image"
+                          className="absolute top-2 right-2 w-9 h-9 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600 transition-all shadow cursor-pointer"
                         >
-                          <i className="ri-close-line text-xl font-bold"></i>
+                          <i className="ri-close-line text-lg"></i>
                         </button>
                       </div>
                     )}
                   </div>
                 </div>
 
-                <div className="space-y-2">
-                  <label className="block text-sm font-bold text-ocean uppercase tracking-wider">Detailed Description</label>
+                <div className="space-y-1">
+                  <label htmlFor="description" className="block text-xs font-semibold text-ocean uppercase tracking-wide">Detailed Description <span aria-hidden className="text-red-500">*</span></label>
                   <textarea
+                    id="description"
                     name="description"
                     value={formData.description}
                     onChange={handleChange}
                     required
-                    rows={4}
+                    rows={5}
                     placeholder="Please provide detailed information about the incident"
-                    className="w-full px-5 py-4 bg-gray-50 border border-gray-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-aqua focus:border-transparent transition-all duration-300 resize-none"
+                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua focus:border-transparent transition-all duration-150 resize-vertical"
                   ></textarea>
                 </div>
 
-                <div className="flex gap-4 justify-end pt-6">
+                <div className="flex flex-col sm:flex-row gap-3 sm:justify-end pt-2">
                   <button
                     type="button"
                     onClick={() => {
@@ -276,13 +291,13 @@ const SubmitReportPage = () => {
                       setImageFile(null);
                       setImagePreview('');
                     }}
-                    className="px-10 py-4 border-2 border-gray-200 text-gray-500 rounded-full font-bold hover:bg-gray-50 hover:text-ocean hover:border-ocean transition-all duration-300 whitespace-nowrap cursor-pointer"
+                    className="w-full sm:w-auto px-4 py-3 border-2 border-gray-200 text-gray-600 rounded-lg font-semibold hover:bg-gray-50 hover:text-ocean hover:border-ocean transition-all duration-150"
                   >
                     Clear Form
                   </button>
                   <button
                     type="submit"
-                    className="px-10 py-4 bg-aqua text-white rounded-full font-bold hover:bg-ocean transition-all duration-300 shadow-xl hover:shadow-2xl hover:-translate-y-1 whitespace-nowrap cursor-pointer"
+                    className="btn-primary w-full sm:w-auto justify-center"
                   >
                     Submit Report
                   </button>
