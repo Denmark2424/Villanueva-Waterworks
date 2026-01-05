@@ -8,6 +8,77 @@
   }
 }
 
+@layer base {
+  :root {
+    --bg: #f7fafc; /* light gray */
+    --card: #ffffff;
+    --muted: #64748b;
+    --accent: #006a6a;
+    --accent-600: #00504f;
+  }
+
+  html, body, #root {
+    height: 100%;
+  }
+
+  body {
+    background-color: var(--bg);
+    color: #0f172a;
+    -webkit-font-smoothing:antialiased;
+    -moz-osx-font-smoothing:grayscale;
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    line-height: 1.5;
+  }
+
+  h1,h2,h3,h4,h5 {
+    color: #071033;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  p {
+    color: var(--muted);
+  }
+
+  a {
+    color: var(--accent);
+    text-decoration: none;
+  }
+
+  a:hover {
+    color: var(--accent-600);
+    text-decoration: underline;
+  }
+
+  /* container utility for consistent centered content */
+  .app-container {
+    max-width: 1100px;
+    margin-left: auto;
+    margin-right: auto;
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  /* elevated card */
+  .card {
+    background: var(--card);
+    border-radius: 12px;
+    box-shadow: 0 6px 18px rgba(15,23,42,0.06);
+    padding: 1rem;
+  }
+
+  /* primary button */
+  .btn-primary {
+    @apply inline-flex items-center gap-2 px-4 py-2 rounded-md text-white bg-teal-700 hover:bg-teal-800 transition-all;
+  }
+
+  /* improved focus */
+  :focus {
+    outline: 3px solid rgba(0,106,106,0.12);
+    outline-offset: 2px;
+  }
+}
+
 @layer utilities {
   .transition-all-smooth {
     @apply transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)];
