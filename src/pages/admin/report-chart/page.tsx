@@ -224,7 +224,7 @@ const AdminReportChartPage = () => {
     return (
         <AdminLayout>
             <div className="overflow-auto">
-                <div className="p-6 lg:p-8 max-w-7xl mx-auto">
+                <div className="p-6 lg:p-8 w-full max-w-[98%] mx-auto">
                     {/* Header */}
                     <div className="mb-8">
                         <h1 className="font-serif font-bold text-ocean text-4xl mb-2">Report Chart</h1>

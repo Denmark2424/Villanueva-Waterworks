@@ -36,16 +36,43 @@ const AdminReportsPage = () => {
     try {
       const { data, error } = await supabase
         .from('reports')
-        // In local storage logic, this page showed 'approved' reports logic.
-        // In DB, approved reports have status 'pending', 'in_progress', or 'resolved'.
-        // We filter out 'pending_review' (which is interrupts page) and 'rejected'.
         .select('*')
         .not('status', 'eq', 'pending_review')
         .not('status', 'eq', 'rejected')
         .order('updated_at', { ascending: false });
 
       if (error) throw error;
-      setReports(data || []);
+
+      const fetchedReports = data || [];
+
+      // Auto-archive logic
+      const threeDaysAgo = new Date();
+      threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
+
+      const reportsToArchive = fetchedReports.filter(report =>
+        report.status === 'resolved' &&
+        new Date(report.updated_at) < threeDaysAgo
+      );
+
+      if (reportsToArchive.length > 0) {
+        // console.log('Auto-archiving reports:', reportsToArchive.length);
+        const idsToArchive = reportsToArchive.map(r => r.id);
+
+        await supabase
+          .from('reports')
+          .update({ status: 'archived' })
+          .in('id', idsToArchive);
+
+        // Update local state immediately
+        const updatedReports = fetchedReports.map(report =>
+          idsToArchive.includes(report.id)
+            ? { ...report, status: 'archived' }
+            : report
+        );
+        setReports(updatedReports);
+      } else {
+        setReports(fetchedReports);
+      }
     } catch (error) {
       console.error('Error fetching reports:', error);
     }
@@ -68,7 +95,15 @@ const AdminReportsPage = () => {
         (report.barangay || '').toLowerCase().includes(searchTerm.toLowerCase());
       return matchesStatus && matchesBarangay && matchesUrgency && matchesSearch;
     }).sort((a, b) => {
-      // First, sort by urgency: high -> medium -> low
+      // 1. Sort by Status Category: Active (Pending/In Progress) first, then Resolved
+      const isResolvedA = a.status === 'resolved' ? 1 : 0;
+      const isResolvedB = b.status === 'resolved' ? 1 : 0;
+
+      if (isResolvedA !== isResolvedB) {
+        return isResolvedA - isResolvedB;
+      }
+
+      // 2. Sort by Urgency: high -> medium -> low
       const urgencyOrder = { 'high': 1, 'medium': 2, 'low': 3 };
       const urgencyDiff = urgencyOrder[a.urgency as keyof typeof urgencyOrder] - urgencyOrder[b.urgency as keyof typeof urgencyOrder];
 
@@ -76,7 +111,7 @@ const AdminReportsPage = () => {
         return urgencyDiff;
       }
 
-      // Then, sort by status: pending -> in_progress -> resolved
+      // 3. Sort by Status Specifics: Pending -> In Progress
       const statusOrder = { 'pending': 1, 'in_progress': 2, 'resolved': 3 };
       return statusOrder[a.status as keyof typeof statusOrder] - statusOrder[b.status as keyof typeof statusOrder];
     });
@@ -249,11 +284,13 @@ const AdminReportsPage = () => {
   return (
     <AdminLayout>
       <div className="p-8">
-        <div className="max-w-7xl mx-auto">
+        <div className="w-full max-w-[98%] mx-auto">
           <div className="mb-8">
             <h1 className="font-serif font-bold text-ocean text-4xl mb-2">Reports Management</h1>
             <p className="text-gray-600">Manage approved reports and track their resolution status</p>
           </div>
+
+
 
           {/* Tab Selection */}
           <div className="flex gap-2 mb-6">

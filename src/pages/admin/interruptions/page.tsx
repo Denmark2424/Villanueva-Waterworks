@@ -173,7 +173,7 @@ const AdminInterruptionsPage = () => {
   return (
     <AdminLayout>
       <div className="p-8">
-        <div className="max-w-7xl mx-auto">
+        <div className="w-full max-w-[98%] mx-auto">
           {/* Header */}
           <div className="flex items-center justify-between mb-8">
             <div>

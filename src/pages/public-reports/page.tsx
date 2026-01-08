@@ -44,7 +44,15 @@ const PublicReportsPage = () => {
       (report.barangay || '').toLowerCase().includes(searchTerm.toLowerCase());
     return matchesStatus && matchesBarangay && matchesUrgency && matchesSearch;
   }).sort((a, b) => {
-    // First, sort by urgency: high -> medium -> low
+    // 1. Sort by Status Category: Active (Pending/In Progress) first, then Resolved
+    const isResolvedA = a.status === 'resolved' ? 1 : 0;
+    const isResolvedB = b.status === 'resolved' ? 1 : 0;
+
+    if (isResolvedA !== isResolvedB) {
+      return isResolvedA - isResolvedB;
+    }
+
+    // 2. Sort by Urgency: high -> medium -> low
     const urgencyOrder = { 'high': 1, 'medium': 2, 'low': 3 };
     const urgencyDiff = urgencyOrder[a.urgency as keyof typeof urgencyOrder] - urgencyOrder[b.urgency as keyof typeof urgencyOrder];
 
@@ -52,7 +60,7 @@ const PublicReportsPage = () => {
       return urgencyDiff;
     }
 
-    // Then, sort by status: pending -> in_progress -> resolved
+    // 3. Sort by Status Specifics: Pending -> In Progress
     const statusOrder = { 'pending': 1, 'in_progress': 2, 'resolved': 3 };
     return statusOrder[a.status as keyof typeof statusOrder] - statusOrder[b.status as keyof typeof statusOrder];
   });
@@ -62,7 +70,7 @@ const PublicReportsPage = () => {
       <div className="bg-gray-50 flex-1">
         {/* Header Section */}
         <section className="relative pt-32 pb-20 bg-gradient-to-br from-ocean to-aqua">
-          <div className="max-w-7xl mx-auto px-6 text-center">
+          <div className="w-full max-w-[98%] mx-auto px-6 text-center">
             <div className="flex items-center justify-center gap-2 mb-4">
               <i className="ri-file-list-3-line text-white text-3xl"></i>
               <span className="text-white/90 font-semibold text-sm uppercase tracking-wider">Community Reports</span>
@@ -78,7 +86,7 @@ const PublicReportsPage = () => {
 
         {/* Reports Section */}
         <section className="py-16">
-          <div className="max-w-7xl mx-auto px-6">
+          <div className="w-full max-w-[98%] mx-auto px-6">
             {/* Filters */}
             <div className="bg-white rounded-2xl p-6 shadow-md mb-8 border border-gray-100">
               <div className="flex flex-col gap-4">
@@ -103,6 +111,7 @@ const PublicReportsPage = () => {
                     <option value="all">All Status</option>
                     <option value="pending">Pending</option>
                     <option value="in_progress">In Progress</option>
+                    <option value="resolved">Resolved</option>
                   </select>
                 </div>
 
@@ -148,7 +157,7 @@ const PublicReportsPage = () => {
                 <p className="text-gray-500">There are no approved reports to display at this time.</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                 {filteredReports.map((report) => (
                   <div
                     key={report.id}
