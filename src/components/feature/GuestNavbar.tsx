@@ -20,6 +20,7 @@ const GuestNavbar = () => {
     { name: 'Home', path: '/' },
     { name: 'Submit Report', path: '/r3p0rt5ubm1t' },
     { name: 'Public Reports', path: '/v13w7r3p0rt5' },
+    { name: 'Report Chart', path: '/v13w-ch4rt5' },
     { name: 'About', path: '/1nf04b0ut' },
     { name: 'FAQs', path: '/h3lp9u1d3' },
   ];

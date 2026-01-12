@@ -7,7 +7,7 @@ const AdminSidebar = () => {
   const { user, logout } = useAuth();
 
   const menuItems = [
-    { icon: 'ri-dashboard-line', label: 'Overview', path: '/4dm1n7p4n3l' },
+    { icon: 'ri-dashboard-line', label: 'Dashboard', path: '/4dm1n7p4n3l' },
     { icon: 'ri-bar-chart-line', label: 'Report Chart', path: '/4dm1n7p4n3l/ch4rt5v13w' },
     { icon: 'ri-file-list-3-line', label: 'Reports Management', path: '/4dm1n7p4n3l/m4n4g3r3p0rt5' },
     { icon: 'ri-alert-line', label: 'Interruptions', path: '/4dm1n7p4n3l/1nt3rrupt10n5' },

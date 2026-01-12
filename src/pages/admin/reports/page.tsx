@@ -32,6 +32,11 @@ const AdminReportsPage = () => {
     image_url: '',
   });
 
+  // Pagination State
+  const [activeReportsPage, setActiveReportsPage] = useState(1);
+  const [archivedReportsPage, setArchivedReportsPage] = useState(1);
+  const itemsPerPage = 4; // 2x2 grid
+
   const fetchReports = async () => {
     try {
       const { data, error } = await supabase
@@ -81,41 +86,6 @@ const AdminReportsPage = () => {
   useEffect(() => {
     fetchReports();
   }, []);
-
-
-  const filteredReports = useMemo(() => {
-    return reports.filter((report) => {
-      const matchesTab = activeTab === 'active' ? report.status !== 'archived' : report.status === 'archived';
-      if (!matchesTab) return false;
-
-      const matchesStatus = filterStatus === 'all' || report.status === filterStatus;
-      const matchesBarangay = filterBarangay === 'all' || report.barangay === filterBarangay;
-      const matchesUrgency = filterUrgency === 'all' || report.urgency === filterUrgency;
-      const matchesSearch = (report.incident_type || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (report.barangay || '').toLowerCase().includes(searchTerm.toLowerCase());
-      return matchesStatus && matchesBarangay && matchesUrgency && matchesSearch;
-    }).sort((a, b) => {
-      // 1. Sort by Status Category: Active (Pending/In Progress) first, then Resolved
-      const isResolvedA = a.status === 'resolved' ? 1 : 0;
-      const isResolvedB = b.status === 'resolved' ? 1 : 0;
-
-      if (isResolvedA !== isResolvedB) {
-        return isResolvedA - isResolvedB;
-      }
-
-      // 2. Sort by Urgency: high -> medium -> low
-      const urgencyOrder = { 'high': 1, 'medium': 2, 'low': 3 };
-      const urgencyDiff = urgencyOrder[a.urgency as keyof typeof urgencyOrder] - urgencyOrder[b.urgency as keyof typeof urgencyOrder];
-
-      if (urgencyDiff !== 0) {
-        return urgencyDiff;
-      }
-
-      // 3. Sort by Status Specifics: Pending -> In Progress
-      const statusOrder = { 'pending': 1, 'in_progress': 2, 'resolved': 3 };
-      return statusOrder[a.status as keyof typeof statusOrder] - statusOrder[b.status as keyof typeof statusOrder];
-    });
-  }, [reports, activeTab, filterStatus, filterBarangay, filterUrgency, searchTerm]);
 
   const handleEditClick = (report: any) => {
     setEditFormData({
@@ -280,6 +250,69 @@ const AdminReportsPage = () => {
     }
   };
 
+  // Filter reports based on active tab and filters
+  const filteredReports = reports
+    .filter((report) => {
+      // Tab filter
+      if (activeTab === 'active' && report.status === 'archived') return false;
+      if (activeTab === 'archived' && report.status !== 'archived') return false;
+
+      // Status filter (only for active tab)
+      if (activeTab === 'active' && filterStatus !== 'all' && report.status !== filterStatus) return false;
+
+      // Barangay filter
+      if (filterBarangay !== 'all' && report.barangay !== filterBarangay) return false;
+
+      // Urgency filter
+      if (filterUrgency !== 'all' && report.urgency !== filterUrgency) return false;
+
+      // Search filter
+      if (searchTerm && !report.incident_type.toLowerCase().includes(searchTerm.toLowerCase()) &&
+        !report.barangay.toLowerCase().includes(searchTerm.toLowerCase()) &&
+        !report.reporter_name.toLowerCase().includes(searchTerm.toLowerCase())) {
+        return false;
+      }
+
+      return true;
+    })
+    .sort((a, b) => {
+      // 1. Resolved/Archived reports always go last
+      const isResolvedA = a.status === 'resolved' || a.status === 'archived' ? 1 : 0;
+      const isResolvedB = b.status === 'resolved' || b.status === 'archived' ? 1 : 0;
+
+      if (isResolvedA !== isResolvedB) {
+        return isResolvedA - isResolvedB;
+      }
+
+      // 2. For active reports (pending/in_progress), sort by urgency: high → medium → low
+      const urgencyOrder = { high: 0, medium: 1, low: 2 };
+      const urgencyA = urgencyOrder[a.urgency as keyof typeof urgencyOrder] ?? 3;
+      const urgencyB = urgencyOrder[b.urgency as keyof typeof urgencyOrder] ?? 3;
+
+      if (urgencyA !== urgencyB) {
+        return urgencyA - urgencyB;
+      }
+
+      // 3. Finally, sort by date (newest first)
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
+
+  // Pagination logic
+  const currentPage = activeTab === 'active' ? activeReportsPage : archivedReportsPage;
+  const setCurrentPage = activeTab === 'active' ? setActiveReportsPage : setArchivedReportsPage;
+
+  const indexOfLastReport = currentPage * itemsPerPage;
+  const indexOfFirstReport = indexOfLastReport - itemsPerPage;
+  const currentReports = filteredReports.slice(indexOfFirstReport, indexOfLastReport);
+  const totalPages = Math.ceil(filteredReports.length / itemsPerPage);
+
+  const getPageNumbers = () => {
+    const pageNumbers = [];
+    for (let i = 1; i <= totalPages; i++) {
+      pageNumbers.push(i);
+    }
+    return pageNumbers;
+  };
 
   return (
     <AdminLayout>
@@ -328,16 +361,18 @@ const AdminReportsPage = () => {
                     />
                   </div>
                 </div>
-                <select
-                  value={filterStatus}
-                  onChange={(e) => setFilterStatus(e.target.value)}
-                  className="px-6 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm cursor-pointer"
-                >
-                  <option value="all">All Status</option>
-                  <option value="pending">Pending</option>
-                  <option value="in_progress">In Progress</option>
-                  <option value="resolved">Resolved</option>
-                </select>
+                {activeTab === 'active' && (
+                  <select
+                    value={filterStatus}
+                    onChange={(e) => setFilterStatus(e.target.value)}
+                    className="px-6 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm cursor-pointer"
+                  >
+                    <option value="all">All Status</option>
+                    <option value="pending">Pending</option>
+                    <option value="in_progress">In Progress</option>
+                    <option value="resolved">Resolved</option>
+                  </select>
+                )}
               </div>
 
               <div className="flex flex-col md:flex-row gap-4">
@@ -376,7 +411,7 @@ const AdminReportsPage = () => {
 
           {/* Reports Grid */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {filteredReports.map((report) => (
+            {currentReports.map((report) => (
               <div
                 key={report.id}
                 className="bg-white rounded-2xl p-6 shadow-md hover:shadow-lg transition-all duration-300 relative"
@@ -387,7 +422,7 @@ const AdminReportsPage = () => {
                 >
                   <div className="flex items-start justify-between mb-4">
                     <h3 className="font-bold text-ocean text-lg flex-1 pr-4">{report.incident_type} - {report.barangay}</h3>
-                    <span className={`px-4 py-2 rounded-full text-base font-semibold capitalize ${report.status === 'resolved'
+                    <span className={`px-4 py-2 rounded-full text-base font-semibold capitalize ${report.status === 'resolved' || report.status === 'archived'
                       ? 'bg-gray-100 text-gray-600'
                       : report.urgency === 'high'
                         ? 'bg-red-100 text-red-700'
@@ -414,13 +449,13 @@ const AdminReportsPage = () => {
                     </div>
                     <div className="text-sm text-gray-700">
                       <span className="font-medium">Status:</span>
-                      <span className={`ml-1 capitalize font-semibold ${report.status === 'resolved' ? 'text-green-600' :
+                      <span className={`ml-1 capitalize font-semibold ${report.status === 'resolved' || report.status === 'archived' ? 'text-green-600' :
                         report.status === 'in_progress' ? 'text-orange-600' :
-                          report.status === 'archived' ? 'text-gray-500' : 'text-red-600'
+                          'text-red-600'
                         }`}>
                         {report.status === 'in_progress' ? 'In Progress' :
-                          report.status === 'resolved' ? 'Resolved' :
-                            report.status === 'archived' ? 'Archived' : 'Approved (Pending Action)'}
+                          (report.status === 'resolved' || report.status === 'archived') ? 'Resolved' :
+                            'Approved (Pending Action)'}
                       </span>
                     </div>
                   </div>
@@ -459,6 +494,50 @@ const AdminReportsPage = () => {
               </div>
             ))}
           </div>
+
+          {/* Pagination Controls */}
+          {totalPages > 1 && (
+            <div className="flex justify-center items-center gap-3 mt-8">
+              <button
+                onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                disabled={currentPage === 1}
+                className={`px-4 py-2 rounded-xl font-semibold text-sm transition-all flex items-center gap-2 ${currentPage === 1
+                  ? 'text-gray-400 cursor-not-allowed'
+                  : 'text-ocean hover:bg-ocean/10 hover:pr-6'
+                  }`}
+              >
+                <i className="ri-arrow-left-line"></i>
+                Prev
+              </button>
+
+              <div className="flex items-center gap-1 bg-white p-1 rounded-xl shadow-sm border border-gray-100">
+                {getPageNumbers().slice(Math.max(0, currentPage - 3), Math.min(totalPages, currentPage + 2)).map((pageNum) => (
+                  <button
+                    key={pageNum}
+                    onClick={() => setCurrentPage(pageNum)}
+                    className={`w-10 h-10 rounded-lg flex items-center justify-center font-bold text-sm transition-all ${currentPage === pageNum
+                      ? 'bg-gradient-to-br from-ocean to-aqua text-white shadow-md scale-105'
+                      : 'text-gray-500 hover:bg-gray-50 hover:text-ocean'
+                      }`}
+                  >
+                    {pageNum}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
+                disabled={currentPage === totalPages}
+                className={`px-6 py-2 rounded-xl font-semibold text-sm transition-all flex items-center gap-2 ${currentPage === totalPages
+                  ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                  : 'bg-ocean text-white hover:bg-ocean/90 shadow-md hover:shadow-lg hover:pl-8'
+                  }`}
+              >
+                Next
+                <i className="ri-arrow-right-line"></i>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

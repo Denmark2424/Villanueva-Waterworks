@@ -5,6 +5,7 @@ import type { RouteObject } from 'react-router-dom';
 const HomePage = lazy(() => import('../pages/home/page'));
 const SubmitReportPage = lazy(() => import('../pages/submit-report/page'));
 const PublicReportsPage = lazy(() => import('../pages/public-reports/page'));
+const PublicChartPage = lazy(() => import('../pages/public-chart/page'));
 const AboutPage = lazy(() => import('../pages/about/page'));
 const FAQsPage = lazy(() => import('../pages/faqs/page'));
 const LoginPage = lazy(() => import('../pages/login/page'));
@@ -28,6 +29,10 @@ const routes: RouteObject[] = [
   {
     path: '/v13w7r3p0rt5',
     element: <PublicReportsPage />,
+  },
+  {
+    path: '/v13w-ch4rt5',
+    element: <PublicChartPage />,
   },
   {
     path: '/1nf04b0ut',

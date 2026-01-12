@@ -127,7 +127,7 @@ const AdminOverviewPage = () => {
       <div className="p-8">
         <div className="max-w-7xl mx-auto">
           <header className="mb-10">
-            <h1 className="font-serif font-bold text-ocean text-4xl mb-2">Overview Dashboard</h1>
+            <h1 className="font-serif font-bold text-ocean text-4xl mb-2">Dashboard</h1>
             <p className="text-gray-600">Welcome back! Here's what's happening today.</p>
           </header>
 
@@ -166,12 +166,6 @@ const AdminOverviewPage = () => {
                       <div className={`w-12 h-12 flex items-center justify-center ${stat.color} rounded-xl shadow-lg`}>
                         <i className={`${stat.icon} text-white text-2xl`}></i>
                       </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className={`text-sm font-bold px-2 py-0.5 rounded-lg ${stat.trend.startsWith('+') ? 'text-green-600 bg-green-50' : 'text-red-600 bg-red-50'}`}>
-                        {stat.trend}
-                      </span>
-                      <span className="text-gray-400 text-xs font-medium">vs last month</span>
                     </div>
                   </motion.div>
                 ))}

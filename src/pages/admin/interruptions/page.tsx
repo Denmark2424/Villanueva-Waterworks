@@ -25,6 +25,10 @@ const AdminInterruptionsPage = () => {
     image_url: '',
   });
 
+  // Pagination State
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 4; // 2x2 grid
+
   // Fetch Interruptions from Supabase
   const fetchInterruptions = async () => {
     try {
@@ -50,6 +54,20 @@ const AdminInterruptionsPage = () => {
     (item) => filterStatus === 'all' ||
       (filterStatus === 'pending' && item.status === 'pending_review')
   );
+
+  // Pagination logic
+  const indexOfLastItem = currentPage * itemsPerPage;
+  const indexOfFirstItem = indexOfLastItem - itemsPerPage;
+  const currentInterruptions = filteredInterruptions.slice(indexOfFirstItem, indexOfLastItem);
+  const totalPages = Math.ceil(filteredInterruptions.length / itemsPerPage);
+
+  const getPageNumbers = () => {
+    const pageNumbers = [];
+    for (let i = 1; i <= totalPages; i++) {
+      pageNumbers.push(i);
+    }
+    return pageNumbers;
+  };
 
   const handleRejectClick = (id: string) => {
     setSelectedInterruptionId(id);
@@ -198,69 +216,104 @@ const AdminInterruptionsPage = () => {
             ))}
           </div>
 
-          {/* Timeline */}
-          <div className="relative">
-            <div className="absolute left-8 top-0 bottom-0 w-0.5 bg-gray-300"></div>
-            <div className="space-y-8">
-              {filteredInterruptions.map((item, index) => (
-                <div key={item.id} className={`relative pl-20 ${index % 2 === 0 ? '' : ''}`}>
-                  <div className={`absolute left-6 w-5 h-5 rounded-full border-4 border-white ${item.status === 'approved' ? 'bg-green-500' : 'bg-orange-500'
-                    }`}></div>
-
-                  <div
-                    onClick={() => handleEditClick(item)}
-                    className="bg-white rounded-2xl p-6 shadow-md hover:shadow-lg transition-all duration-300 cursor-pointer"
-                  >
-                    <div className="flex items-start justify-between mb-4">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-3 mb-2">
-                          <span className={`px-4 py-1 rounded-full text-xs font-semibold ${item.status === 'pending'
-                            ? 'bg-green-100 text-green-700'
-                            : 'bg-orange-100 text-orange-700'
-                            }`}>
-                            {item.status === 'pending_review' ? 'Pending Review' : item.status}
-                          </span>
-                          <span className="px-4 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-semibold">
-                            {item.incident_type}
-                          </span>
-                          {/* We don't distinguish createdBy in DB yet, assuming all are user submitted for now or checking role */}
-                          <span className="px-4 py-1 bg-purple-100 text-purple-700 rounded-full text-xs font-semibold">
-                            Report
-                          </span>
-                        </div>
-                        <h3 className="font-bold text-ocean text-xl mb-2">{item.barangay}</h3>
-                        {item.address && (
-                          <p className="text-sm text-gray-600 mb-2">
-                            <i className="ri-map-pin-line text-aqua mr-1"></i>
-                            {item.address}
-                          </p>
-                        )}
-                        {item.reporter_name && (
-                          <p className="text-sm text-gray-600 mb-2">
-                            <i className="ri-user-line text-aqua mr-1"></i>
-                            {item.reporter_name} {item.contact_number && `(${item.contact_number})`}
-                          </p>
-                        )}
-                      </div>
+          {/* Grid Layout */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {currentInterruptions.map((item) => (
+              <div
+                key={item.id}
+                onClick={() => handleEditClick(item)}
+                className="bg-white rounded-2xl p-6 shadow-md hover:shadow-lg transition-all duration-300 cursor-pointer"
+              >
+                <div className="flex items-start justify-between mb-4">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 mb-2 flex-wrap">
+                      <span className={`px-4 py-1 rounded-full text-xs font-semibold ${item.status === 'pending'
+                        ? 'bg-green-100 text-green-700'
+                        : 'bg-orange-100 text-orange-700'
+                        }`}>
+                        {item.status === 'pending_review' ? 'Pending Review' : item.status}
+                      </span>
+                      <span className="px-4 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-semibold">
+                        {item.incident_type}
+                      </span>
+                      <span className="px-4 py-1 bg-purple-100 text-purple-700 rounded-full text-xs font-semibold">
+                        Report
+                      </span>
                     </div>
-
-                    <p className="text-gray-700 mb-4">{item.description}</p>
-
-                    {item.image_url && (
-                      <div className="mb-4">
-                        <img
-                          src={item.image_url}
-                          alt="Report"
-                          className="w-full h-48 object-cover rounded-lg"
-                        />
-                      </div>
+                    <h3 className="font-bold text-ocean text-xl mb-2">{item.barangay}</h3>
+                    {item.address && (
+                      <p className="text-sm text-gray-600 mb-2">
+                        <i className="ri-map-pin-line text-aqua mr-1"></i>
+                        {item.address}
+                      </p>
                     )}
-
+                    {item.reporter_name && (
+                      <p className="text-sm text-gray-600 mb-2">
+                        <i className="ri-user-line text-aqua mr-1"></i>
+                        {item.reporter_name} {item.contact_number && `(${item.contact_number})`}
+                      </p>
+                    )}
                   </div>
                 </div>
-              ))}
-            </div>
+
+                <p className="text-gray-700 mb-4">{item.description}</p>
+
+                {item.image_url && (
+                  <div className="mb-4">
+                    <img
+                      src={item.image_url}
+                      alt="Report"
+                      className="w-full h-48 object-cover rounded-lg"
+                    />
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
+
+          {/* Pagination Controls */}
+          {totalPages > 1 && (
+            <div className="flex justify-center items-center gap-3 mt-8">
+              <button
+                onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                disabled={currentPage === 1}
+                className={`px-4 py-2 rounded-xl font-semibold text-sm transition-all flex items-center gap-2 ${currentPage === 1
+                  ? 'text-gray-400 cursor-not-allowed'
+                  : 'text-ocean hover:bg-ocean/10 hover:pr-6'
+                  }`}
+              >
+                <i className="ri-arrow-left-line"></i>
+                Prev
+              </button>
+
+              <div className="flex items-center gap-1 bg-white p-1 rounded-xl shadow-sm border border-gray-100">
+                {getPageNumbers().slice(Math.max(0, currentPage - 3), Math.min(totalPages, currentPage + 2)).map((pageNum) => (
+                  <button
+                    key={pageNum}
+                    onClick={() => setCurrentPage(pageNum)}
+                    className={`w-10 h-10 rounded-lg flex items-center justify-center font-bold text-sm transition-all ${currentPage === pageNum
+                      ? 'bg-gradient-to-br from-ocean to-aqua text-white shadow-md scale-105'
+                      : 'text-gray-500 hover:bg-gray-50 hover:text-ocean'
+                      }`}
+                  >
+                    {pageNum}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
+                disabled={currentPage === totalPages}
+                className={`px-6 py-2 rounded-xl font-semibold text-sm transition-all flex items-center gap-2 ${currentPage === totalPages
+                  ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                  : 'bg-ocean text-white hover:bg-ocean/90 shadow-md hover:shadow-lg hover:pl-8'
+                  }`}
+              >
+                Next
+                <i className="ri-arrow-right-line"></i>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
