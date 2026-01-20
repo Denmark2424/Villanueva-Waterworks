@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import AdminLayout from '../../../components/feature/AdminLayout';
 import { supabase } from '../../../lib/supabase';
+import jsPDF from 'jspdf';
+
 const AdminInterruptionsPage = () => {
   const [interruptions, setInterruptions] = useState<any[]>([]); // Initialize with empty array
   const [showRejectModal, setShowRejectModal] = useState(false);
@@ -74,6 +76,133 @@ const AdminInterruptionsPage = () => {
     setShowRejectModal(true);
   };
 
+  const generateJobOrderPDF = async (report: any) => {
+    try {
+      // 1. Get Job Order Number (Total approved reports + 1)
+      const { count } = await supabase
+        .from('reports')
+        .select('*', { count: 'exact', head: true })
+        .not('status', 'eq', 'pending_review')
+        .not('status', 'eq', 'rejected');
+
+      const jobOrderNo = (count || 0) + 1;
+
+      // 2. Initialize PDF (A6 Landscape: 148 x 105 mm)
+      const doc = new jsPDF('l', 'mm', 'a6');
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+
+      // 3. Load Logos
+      const loadImg = async (url: string) => {
+        const resp = await fetch(url);
+        const blob = await resp.blob();
+        return new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(reader.result as string);
+          reader.readAsDataURL(blob);
+        });
+      };
+
+      try {
+        const logo1 = await loadImg('/logo1.jpg');
+        const logo = await loadImg('/logo.jpg');
+        // Smaller logos for A6
+        doc.addImage(logo1, 'JPEG', 10, 8, 18, 18);
+        doc.addImage(logo, 'JPEG', pageWidth - 28, 8, 18, 18);
+      } catch (err) {
+        console.error('Logos could not be loaded:', err);
+      }
+
+      // 4. Header Text (Scaled down for A6)
+      doc.setFontSize(8);
+      doc.setFont('helvetica', 'normal');
+      doc.text('REPUBLIC OF THE PHILIPPINES', pageWidth / 2, 10, { align: 'center' });
+      doc.text('PROVINCE OF MISAMIS ORIENTAL', pageWidth / 2, 14, { align: 'center' });
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'bold');
+      doc.text('MUNICIPALITY OF VILLANUEVA', pageWidth / 2, 20, { align: 'center' });
+      doc.setFontSize(13);
+      doc.text('WATERWORKS JOB ORDER', pageWidth / 2, 28, { align: 'center' });
+
+      // 5. Form Fields
+      const startY = 38;
+      const lineGap = 6;
+      const labelX = 10;
+      const valueX = 40;
+      const commonWidth = 50;
+
+      doc.setFontSize(9);
+      doc.setLineWidth(0.1);
+
+      // Date
+      doc.setFont('helvetica', 'bold');
+      doc.text('DATE:', labelX, startY);
+      doc.setFont('helvetica', 'normal');
+      doc.text(new Date().toLocaleDateString(), valueX, startY);
+      doc.line(valueX, startY + 1, valueX + commonWidth, startY + 1);
+
+      // Job Order #
+      doc.setFont('helvetica', 'bold');
+      doc.text('JOB ORDER #:', labelX, startY + lineGap);
+      doc.setFont('helvetica', 'normal');
+      doc.text(jobOrderNo.toString().padStart(4, '0'), valueX, startY + lineGap);
+      doc.line(valueX, startY + lineGap + 1, valueX + commonWidth, startY + lineGap + 1);
+
+      // Concern (with two underlined lines)
+      const concernY = startY + lineGap * 2;
+      doc.setFont('helvetica', 'bold');
+      doc.text('CONCERN:', labelX, concernY);
+      doc.setFont('helvetica', 'normal');
+      const concernText = report.description || report.description || '';
+      const concernLines = doc.splitTextToSize(concernText, pageWidth - 50);
+      doc.text(concernLines.slice(0, 2), valueX, concernY);
+      doc.line(valueX, concernY + 1, pageWidth - 10, concernY + 1);
+      doc.line(valueX, concernY + 7, pageWidth - 10, concernY + 7);
+
+      // Details Section (Location, Reported By, Contact, Plumber)
+      const detailsStartY = concernY + 14;
+
+      const drawField = (label: string, value: string, y: number) => {
+        doc.setFont('helvetica', 'bold');
+        doc.text(label, labelX, y);
+        doc.setFont('helvetica', 'normal');
+        doc.text(value, valueX, y);
+        doc.line(valueX, y + 1, valueX + commonWidth, y + 1);
+      };
+
+      drawField('LOCATION:', `${report.barangay}${report.address ? `, ${report.address}` : ''}`, detailsStartY);
+      drawField('REPORTED BY:', report.reporter_name || report.name || '', detailsStartY + lineGap);
+      drawField('CONTACT #:', report.contact_number || report.contact || '', detailsStartY + lineGap * 2);
+      drawField('PLUMBER ASSIGNED:', '', detailsStartY + lineGap * 3);
+
+      // Remarks & Signature (Leveled)
+      const remarksY = detailsStartY + lineGap * 5;
+      doc.setFont('helvetica', 'bold');
+      doc.text('Remarks:', labelX, remarksY);
+      doc.line(valueX, remarksY + 1, valueX + 40, remarksY + 1);
+
+      const sigName = 'ENGR. JEFFREY DELOS SANTOS JR.';
+      const sigTitle = 'Waterworks Supervisor';
+      const sigX = pageWidth - 10;
+
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'bold');
+      doc.text(sigName, sigX, remarksY, { align: 'right' });
+      const nameWidth = doc.getTextWidth(sigName);
+      doc.line(sigX - nameWidth, remarksY + 1, sigX, remarksY + 1);
+
+      doc.setFontSize(7);
+      doc.setFont('helvetica', 'normal');
+      doc.text(sigTitle, sigX, remarksY + 4, { align: 'right' });
+
+      // Save
+      doc.save(`JobOrder_${jobOrderNo}_${report.barangay}.pdf`);
+
+    } catch (error) {
+      console.error('Error generating Job Order PDF:', error);
+    }
+  };
+
   const updateStatus = async (id: string, newStatus: string) => {
     try {
       // Map UI actions to DB status
@@ -89,6 +218,14 @@ const AdminInterruptionsPage = () => {
         .eq('id', id);
 
       if (error) throw error;
+
+      // Generate PDF if approved
+      if (newStatus === 'approved') {
+        const report = interruptions.find(r => r.id === id);
+        if (report) {
+          await generateJobOrderPDF(report);
+        }
+      }
 
       // Refresh list
       setSuccessMessage(
@@ -188,6 +325,24 @@ const AdminInterruptionsPage = () => {
     setShowEditModal(true);
   };
 
+  const handleInlineUrgencyChange = async (reportId: string, newUrgency: string) => {
+    try {
+      const { error } = await supabase
+        .from('reports')
+        .update({ urgency: newUrgency })
+        .eq('id', reportId);
+
+      if (error) throw error;
+
+      setSuccessMessage('Urgency level has been successfully updated.');
+      setShowSuccessModal(true);
+      fetchInterruptions();
+    } catch (error) {
+      console.error('Error updating urgency:', error);
+      alert('Failed to update urgency');
+    }
+  };
+
   return (
     <AdminLayout>
       <div className="p-8">
@@ -226,19 +381,37 @@ const AdminInterruptionsPage = () => {
               >
                 <div className="flex items-start justify-between mb-4">
                   <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-2 flex-wrap">
-                      <span className={`px-4 py-1 rounded-full text-xs font-semibold ${item.status === 'pending'
+                    <div className="flex items-center gap-2 mb-4 flex-nowrap overflow-x-auto pb-1 scrollbar-hide">
+                      <span className={`px-4 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${item.status === 'pending'
                         ? 'bg-green-100 text-green-700'
                         : 'bg-orange-100 text-orange-700'
                         }`}>
                         {item.status === 'pending_review' ? 'Pending Review' : item.status}
                       </span>
-                      <span className="px-4 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-semibold">
+                      <span className="px-4 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-semibold whitespace-nowrap">
                         {item.incident_type}
                       </span>
-                      <span className="px-4 py-1 bg-purple-100 text-purple-700 rounded-full text-xs font-semibold">
+                      <span className="px-4 py-1 bg-purple-100 text-purple-700 rounded-full text-xs font-semibold whitespace-nowrap">
                         Report
                       </span>
+                      <select
+                        value={item.urgency}
+                        onChange={(e) => {
+                          e.stopPropagation();
+                          handleInlineUrgencyChange(item.id, e.target.value);
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                        className={`px-3 py-1 rounded-full text-sm font-bold capitalize cursor-pointer transition-all focus:outline-none border-2 whitespace-nowrap ${item.urgency === 'high'
+                          ? 'bg-red-50 border-red-200 text-red-700'
+                          : item.urgency === 'medium'
+                            ? 'bg-orange-50 border-orange-200 text-orange-700'
+                            : 'bg-green-50 border-green-200 text-green-700'
+                          }`}
+                      >
+                        <option value="low" className="bg-white text-green-700">Low</option>
+                        <option value="medium" className="bg-white text-orange-700">Medium</option>
+                        <option value="high" className="bg-white text-red-700">High</option>
+                      </select>
                     </div>
                     <h3 className="font-bold text-ocean text-xl mb-2">{item.barangay}</h3>
                     {item.address && (
@@ -327,12 +500,12 @@ const AdminInterruptionsPage = () => {
           }}
         >
           <div
-            className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl cursor-default"
+            className="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl cursor-default"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Sticky Header */}
             <div className="flex items-center justify-between p-6 px-8 bg-white border-b border-gray-100 z-10 sticky top-0 shadow-sm">
-              <h2 className="font-bold text-ocean text-2xl">Edit Report Details</h2>
+              <h2 className="font-bold text-ocean text-2xl">Report Details</h2>
               <div className="flex items-center gap-3">
                 <button
                   onClick={() => setIsEditing(!isEditing)}
@@ -357,138 +530,130 @@ const AdminInterruptionsPage = () => {
             </div>
 
             <div className="flex-1 overflow-y-auto p-8">
-              <form onSubmit={handleEditSubmit} className="space-y-5">
-                <div>
-                  <label className="block text-sm font-semibold text-ocean mb-2">Incident Type</label>
-                  <select
-                    value={editFormData.type}
-                    onChange={(e) => handleEditFormChange('type', e.target.value)}
-                    required
-                    disabled={!isEditing}
-                    className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm cursor-pointer appearance-none transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500'}`}
-                    style={{
-                      backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23666' d='M6 9L1 4h10z'/%3E%3C/svg%3E")`,
-                      backgroundRepeat: 'no-repeat',
-                      backgroundPosition: 'right 1rem center',
-                      backgroundSize: '12px'
-                    }}
-                  >
-                    <option value="">Select incident type</option>
-                    <option value="Low Pressure">Low Pressure</option>
-                    <option value="No Water">No Water Supply</option>
-                    <option value="Leak">Water Leak</option>
-                    <option value="Water Quality">Water Quality Issue</option>
-                    <option value="Valve Issue">Valve Problem</option>
-                    <option value="Other">Other</option>
-                  </select>
+              <form onSubmit={handleEditSubmit} className="space-y-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Left Column */}
+                  <div className="space-y-5">
+                    <div>
+                      <label className="block text-sm font-semibold text-ocean mb-2 uppercase tracking-wider">Incident Type</label>
+                      <select
+                        value={editFormData.type}
+                        onChange={(e) => handleEditFormChange('type', e.target.value)}
+                        required
+                        disabled={!isEditing}
+                        className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm cursor-pointer appearance-none transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500 font-bold'}`}
+                        style={{
+                          backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23666' d='M6 9L1 4h10z'/%3E%3C/svg%3E")`,
+                          backgroundRepeat: 'no-repeat',
+                          backgroundPosition: 'right 1rem center',
+                          backgroundSize: '12px'
+                        }}
+                      >
+                        <option value="">Select incident type</option>
+                        <option value="Low Pressure">Low Pressure</option>
+                        <option value="No Water Supply">No Water Supply</option>
+                        <option value="Leaking">Leaking</option>
+                        <option value="Stolen Meter">Stolen Meter</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-semibold text-ocean mb-2 uppercase tracking-wider">Barangay</label>
+                      <select
+                        value={editFormData.barangay}
+                        onChange={(e) => handleEditFormChange('barangay', e.target.value)}
+                        required
+                        disabled={!isEditing}
+                        className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm cursor-pointer transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500 font-bold'}`}
+                      >
+                        <option value="">Select barangay</option>
+                        <option value="Balacanas">Balacanas</option>
+                        <option value="Dayawan">Dayawan</option>
+                        <option value="Imelda">Imelda</option>
+                        <option value="Katipunan">Katipunan</option>
+                        <option value="Kimaya">Kimaya</option>
+                        <option value="Looc">Looc</option>
+                        <option value="Poblacion 1">Poblacion 1</option>
+                        <option value="Poblacion 2">Poblacion 2</option>
+                        <option value="Poblacion 3">Poblacion 3</option>
+                        <option value="San Martin">San Martin</option>
+                        <option value="Tambobong">Tambobong</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-semibold text-ocean mb-2 uppercase tracking-wider">Address</label>
+                      <input
+                        type="text"
+                        value={editFormData.address}
+                        onChange={(e) => handleEditFormChange('address', e.target.value)}
+                        disabled={!isEditing}
+                        placeholder="Enter complete address"
+                        className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500 font-bold'}`}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Right Column */}
+                  <div className="space-y-5">
+                    <div>
+                      <label className="block text-sm font-semibold text-ocean mb-2 uppercase tracking-wider">Reporter Name</label>
+                      <input
+                        type="text"
+                        value={editFormData.name}
+                        onChange={(e) => handleEditFormChange('name', e.target.value)}
+                        disabled={!isEditing}
+                        placeholder="Enter reporter name"
+                        className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500 font-bold'}`}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-semibold text-ocean mb-2 uppercase tracking-wider">Contact Number</label>
+                      <input
+                        type="tel"
+                        value={editFormData.contact}
+                        onChange={(e) => handleEditFormChange('contact', e.target.value)}
+                        disabled={!isEditing}
+                        placeholder="09XX XXX XXXX"
+                        maxLength={11}
+                        pattern="[0-9]{11}"
+                        className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500 font-bold'}`}
+                      />
+                    </div>
+
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-sm font-semibold text-ocean mb-2">Barangay</label>
-                  <select
-                    value={editFormData.barangay}
-                    onChange={(e) => handleEditFormChange('barangay', e.target.value)}
-                    required
-                    disabled={!isEditing}
-                    className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm cursor-pointer transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500'}`}
-                  >
-                    <option value="">Select barangay</option>
-                    <option value="Balacanas">Balacanas</option>
-                    <option value="Dayawan">Dayawan</option>
-                    <option value="Imelda">Imelda</option>
-                    <option value="Katipunan">Katipunan</option>
-                    <option value="Kimaya">Kimaya</option>
-                    <option value="Looc">Looc</option>
-                    <option value="Poblacion 1">Poblacion 1</option>
-                    <option value="Poblacion 2">Poblacion 2</option>
-                    <option value="Poblacion 3">Poblacion 3</option>
-                    <option value="San Martin">San Martin</option>
-                    <option value="Tambobong">Tambobong</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-semibold text-ocean mb-2">Address</label>
-                  <input
-                    type="text"
-                    value={editFormData.address}
-                    onChange={(e) => handleEditFormChange('address', e.target.value)}
-                    disabled={!isEditing}
-                    placeholder="Enter complete address"
-                    className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500'}`}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-semibold text-ocean mb-2">Reporter Name</label>
-                  <input
-                    type="text"
-                    value={editFormData.name}
-                    onChange={(e) => handleEditFormChange('name', e.target.value)}
-                    disabled={!isEditing}
-                    placeholder="Enter reporter name"
-                    className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500'}`}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-semibold text-ocean mb-2">Contact Number</label>
-                  <input
-                    type="tel"
-                    value={editFormData.contact}
-                    onChange={(e) => handleEditFormChange('contact', e.target.value)}
-                    disabled={!isEditing}
-                    placeholder="09XX XXX XXXX"
-                    maxLength={11}
-                    pattern="[0-9]{11}"
-                    className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500'}`}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-semibold text-ocean mb-2">Urgency Level</label>
-                  <select
-                    value={editFormData.urgency}
-                    onChange={(e) => handleEditFormChange('urgency', e.target.value)}
-                    required
-                    disabled={!isEditing}
-                    className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm cursor-pointer transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500'}`}
-                  >
-                    <option value="low">Low</option>
-                    <option value="medium">Medium</option>
-                    <option value="high">High</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-semibold text-ocean mb-2">Description</label>
+                <div className="border-t border-gray-100 pt-6">
+                  <label className="block text-sm font-semibold text-ocean mb-3 uppercase tracking-wider">Detailed Description</label>
                   <textarea
                     value={editFormData.description}
                     onChange={(e) => handleEditFormChange('description', e.target.value)}
                     required
                     disabled={!isEditing}
                     rows={4}
-                    className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua resize-none text-sm transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500'}`}
+                    className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua resize-none text-sm transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-700 leading-relaxed'}`}
                   ></textarea>
                 </div>
 
                 {editFormData.image_url && (
-                  <div className="mt-4">
-                    <label className="block text-sm font-semibold text-ocean mb-2">Report Image</label>
+                  <div className="border-t border-gray-100 pt-6">
+                    <label className="block text-sm font-semibold text-ocean mb-3 uppercase tracking-wider">Reported Image</label>
                     <div
-                      className="relative rounded-xl overflow-hidden cursor-zoom-in group"
+                      className="relative rounded-2xl overflow-hidden cursor-zoom-in group max-w-lg mx-auto shadow-md"
                       onClick={() => setShowImageFullscreen(true)}
                     >
                       <img
                         src={editFormData.image_url}
                         alt="Report"
-                        className="w-full h-48 object-cover transition-transform duration-500 group-hover:scale-105"
+                        className="w-full h-auto max-h-[300px] object-contain bg-gray-50 transition-transform duration-500 group-hover:scale-105"
                       />
                       <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                        <i className="ri-zoom-in-line text-3xl text-white"></i>
+                        <i className="ri-zoom-in-line text-4xl text-white"></i>
                       </div>
                     </div>
-                    <p className="text-xs text-gray-400 mt-2 italic text-center">Click image to enlarge</p>
+                    <p className="text-xs text-gray-400 mt-3 italic text-center font-medium">Click image to enlarge</p>
                   </div>
                 )}
 
@@ -531,7 +696,7 @@ const AdminInterruptionsPage = () => {
                       }}
                       className="flex-1 py-3 bg-green-500 text-white rounded-xl font-semibold hover:bg-green-600 transition-all duration-300 shadow-lg whitespace-nowrap cursor-pointer"
                     >
-                      Approve & Transfer
+                      Approve
                     </button>
                   </div>
                 )}

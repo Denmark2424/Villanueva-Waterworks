@@ -52,7 +52,7 @@ const AdminReportChartPage = () => {
     ];
 
     const INCIDENT_TYPES = [
-        "Low Pressure", "No Water", "Leak", "Water Quality", "Valve Issue"
+        "Low Pressure", "Leaking", "Stolen Meter", "No Water Supply"
     ];
 
     useEffect(() => {
@@ -103,12 +103,12 @@ const AdminReportChartPage = () => {
 
         // 1. Category Filter (match public-chart logic)
         if (filterCategory === 'approved') {
-            filtered = filtered.filter(r => r.status === 'pending' || r.status === 'in_progress');
+            filtered = filtered.filter(r => r.status === 'pending' || r.status === 'in_progress' || r.status === 'paused');
         } else if (filterCategory === 'resolved') {
             filtered = filtered.filter(r => r.status === 'resolved' || r.status === 'archived');
         } else {
             // "total" - exclude pending_review if necessary
-            filtered = filtered.filter(r => ['pending', 'in_progress', 'resolved', 'archived'].includes(r.status));
+            filtered = filtered.filter(r => ['pending', 'in_progress', 'paused', 'resolved', 'archived'].includes(r.status));
         }
 
         // 2. Barangay Filter
@@ -535,19 +535,17 @@ const AdminReportChartPage = () => {
                     style={{ zIndex: -1 }}
                 >
                     <div className="bg-white rounded-3xl p-10 shadow-sm border border-gray-100">
-                        <div className="flex items-center justify-between mb-10 border-b border-gray-100 pb-8">
-                            <div>
-                                <div className="flex items-center gap-3 mb-2">
-                                    <div className="w-10 h-10 bg-ocean rounded-xl flex items-center justify-center">
-                                        <i className="ri-drop-fill text-white text-2xl"></i>
-                                    </div>
-                                    <h1 className="text-3xl font-bold text-ocean">V-Waterworks System</h1>
+                        <div className="mb-8 border-b border-gray-100 pb-8">
+                            <div className="flex items-center gap-6 mb-4">
+                                <img src="/logo.jpg" alt="Logo" className="w-24 h-24 object-contain" />
+                                <div>
+                                    <h1 className="text-4xl font-bold text-aqua mb-1">Villanueva Waterworks System</h1>
+                                    <p className="text-2xl font-bold text-ocean">Reports Summary Management</p>
                                 </div>
-                                <p className="text-lg text-gray-500 font-medium ml-13">Analytics Summary Report</p>
                             </div>
-                            <div className="text-right">
-                                <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-1">DATE</p>
-                                <p className="text-lg font-bold text-ocean">{new Date().toLocaleString()}</p>
+                            <div className="flex items-center gap-2 text-gray-500">
+                                <span className="text-sm font-bold uppercase tracking-wider">Date:</span>
+                                <span className="text-base font-medium">{new Date().toLocaleString()}</span>
                             </div>
                         </div>
 

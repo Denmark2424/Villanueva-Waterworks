@@ -19,6 +19,16 @@ const SubmitReportPage = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    // Automatically assign urgency based on incident type
+    const urgencyMapping: Record<string, string> = {
+      'Low Pressure': 'high',
+      'Leaking': 'high',
+      'Stolen Meter': 'medium',
+      'No Water Supply': 'low',
+    };
+
+    const assignedUrgency = urgencyMapping[formData.incidentType] || 'medium';
+
     try {
       const { error } = await supabase
         .from('reports')
@@ -31,7 +41,7 @@ const SubmitReportPage = () => {
             reporter_name: formData.name,
             contact_number: formData.contact,
             status: 'pending_review',
-            urgency: 'medium', // Default urgency
+            urgency: assignedUrgency,
             image_url: imagePreview, // For now storing base64/url directly, ideally upload to storage
           }
         ]);
@@ -139,11 +149,9 @@ const SubmitReportPage = () => {
                     >
                       <option value="">Select incident type</option>
                       <option value="Low Pressure">Low Pressure</option>
-                      <option value="No Water">No Water Supply</option>
-                      <option value="Leak">Water Leak</option>
-                      <option value="Water Quality">Water Quality Issue</option>
-                      <option value="Valve Issue">Valve Problem</option>
-                      <option value="Other">Other</option>
+                      <option value="No Water Supply">No Water Supply</option>
+                      <option value="Leaking">Leaking</option>
+                      <option value="Stolen Meter">Stolen Meter</option>
                     </select>
                   </div>
 

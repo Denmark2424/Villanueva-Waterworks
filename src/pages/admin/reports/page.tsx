@@ -1,6 +1,8 @@
 import { useState, useEffect, useMemo } from 'react';
 import AdminLayout from '../../../components/feature/AdminLayout';
 import { supabase } from '../../../lib/supabase';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 const AdminReportsPage = () => {
   const [reports, setReports] = useState<any[]>([]); // Initialize with empty array
@@ -17,6 +19,22 @@ const AdminReportsPage = () => {
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
   const [showImageFullscreen, setShowImageFullscreen] = useState(false);
+  const [showMonitorModal, setShowMonitorModal] = useState(false);
+  const [agingAlerts, setAgingAlerts] = useState<any[]>([]);
+  const [hasShownAlerts, setHasShownAlerts] = useState(false);
+  const [monitorPage, setMonitorPage] = useState(1);
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
+  const [exportFilters, setExportFilters] = useState({
+    barangay: 'all',
+    year: 'all',
+    month: 'all',
+    urgency: 'all',
+    type: 'all',
+    status: 'all'
+  });
+
+
   const [isEditing, setIsEditing] = useState(false);
   const [editFormData, setEditFormData] = useState({
     id: '',
@@ -85,7 +103,75 @@ const AdminReportsPage = () => {
 
   useEffect(() => {
     fetchReports();
+
+    // Subscribe to real-time updates for reports
+    const channel = supabase
+      .channel('reports-update-channel')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'reports' }, () => fetchReports())
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, []);
+
+
+  // Aging calculation and notification logic
+  const agingReports = useMemo(() => {
+    // Add sequential Job Order Number based on creation date
+    const sortedByDate = [...reports].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+    const reportsWithJO = reports.map(report => {
+      const index = sortedByDate.findIndex(r => r.id === report.id);
+      return {
+        ...report,
+        jobOrderNumber: (index + 1).toString().padStart(4, '0'),
+        joFormatted: `JO-${(index + 1).toString().padStart(4, '0')}`
+      };
+    });
+
+    return reportsWithJO
+      .filter(r => r.status !== 'resolved' && r.status !== 'archived')
+      .map(report => {
+        const created = new Date(report.created_at);
+        const now = new Date();
+        const diffTime = now.getTime() - created.getTime();
+        const daysElapsed = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+        const remainingDays = 20 - daysElapsed;
+
+        return {
+          ...report,
+          daysElapsed,
+          remainingDays,
+          isWarning: daysElapsed >= 15 && daysElapsed < 20,
+          isOverdue: daysElapsed >= 20
+        };
+      })
+      .sort((a, b) => b.daysElapsed - a.daysElapsed);
+  }, [reports]);
+
+  // Inject JO number into reports for general use
+  const reportsWithJO = useMemo(() => {
+    const sortedByDate = [...reports].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+    return reports.map(report => {
+      const index = sortedByDate.findIndex(r => r.id === report.id);
+      return {
+        ...report,
+        jobOrderNumber: (index + 1).toString().padStart(4, '0'),
+        joFormatted: `JO-${(index + 1).toString().padStart(4, '0')}`
+      };
+    });
+  }, [reports]);
+
+  useEffect(() => {
+    if (reports.length > 0 && !hasShownAlerts) {
+      const urgent = agingReports.filter(r => r.isWarning || r.isOverdue);
+      if (urgent.length > 0) {
+        setAgingAlerts(urgent);
+        setHasShownAlerts(true);
+      }
+    }
+  }, [reports, agingReports, hasShownAlerts]);
+
 
   const handleEditClick = (report: any) => {
     setEditFormData({
@@ -250,8 +336,162 @@ const AdminReportsPage = () => {
     }
   };
 
+  const handleInlineStatusChange = async (reportId: string, newStatus: string) => {
+    try {
+      const { error } = await supabase
+        .from('reports')
+        .update({ status: newStatus })
+        .eq('id', reportId);
+
+      if (error) throw error;
+
+      setSuccessMessage('Report status has been successfully updated.');
+      setShowSuccessModal(true);
+      fetchReports();
+    } catch (error) {
+      console.error('Error updating status:', error);
+      alert('Failed to update status');
+    }
+  };
+
+  const handleInlineUrgencyChange = async (reportId: string, newUrgency: string) => {
+    try {
+      const { error } = await supabase
+        .from('reports')
+        .update({ urgency: newUrgency })
+        .eq('id', reportId);
+
+      if (error) throw error;
+
+      setSuccessMessage('Urgency level has been successfully updated.');
+      setShowSuccessModal(true);
+      fetchReports();
+    } catch (error) {
+      console.error('Error updating urgency:', error);
+      alert('Failed to update urgency');
+    }
+  };
+
+  const handleDownloadPDF = async () => {
+    setIsGeneratingPDF(true);
+    try {
+      // 1. Filter reports based on exportFilters
+      const exportData = reports.filter(report => {
+        const reportDate = new Date(report.created_at);
+        const reportYear = reportDate.getFullYear().toString();
+        const reportMonth = reportDate.toLocaleString('en-US', { month: 'long' });
+
+        if (exportFilters.barangay !== 'all' && report.barangay !== exportFilters.barangay) return false;
+        if (exportFilters.year !== 'all' && reportYear !== exportFilters.year) return false;
+        if (exportFilters.month !== 'all' && reportMonth !== exportFilters.month) return false;
+        if (exportFilters.urgency !== 'all' && report.urgency !== exportFilters.urgency) return false;
+        if (exportFilters.type !== 'all' && report.incident_type !== exportFilters.type) return false;
+
+        if (exportFilters.status !== 'all') {
+          if (exportFilters.status === 'resolved') {
+            if (report.status !== 'resolved' && report.status !== 'archived') return false;
+          } else if (report.status !== exportFilters.status) {
+            return false;
+          }
+        }
+
+        return true;
+      });
+
+      if (exportData.length === 0) {
+        alert('No reports found matching the selected filters.');
+        setIsGeneratingPDF(false);
+        return;
+      }
+
+      // 2. Initialize jsPDF
+      const doc = new jsPDF('l', 'mm', 'a4'); // Landscape for more columns
+
+      // 3. Add Logo and Header
+      try {
+        const logoUrl = '/logo.jpg';
+        const response = await fetch(logoUrl);
+        const blob = await response.blob();
+        const reader = new FileReader();
+        const logoBase64 = await new Promise<string>((resolve) => {
+          reader.onloadend = () => resolve(reader.result as string);
+          reader.readAsDataURL(blob);
+        });
+
+        // Add logo
+        doc.addImage(logoBase64, 'JPEG', 14, 10, 25, 25);
+
+        doc.setFontSize(22);
+        doc.setTextColor(20, 184, 166); // Aqua color
+        doc.text('Villanueva Waterworks System', 44, 20);
+
+        doc.setFontSize(16);
+        doc.setTextColor(15, 66, 100); // Ocean color
+        doc.text('Reports Summary Management', 44, 28);
+      } catch (err) {
+        console.error('Logo could not be loaded:', err);
+        doc.setFontSize(22);
+        doc.setTextColor(20, 184, 166);
+        doc.text('Villanueva Waterworks System', 14, 20);
+
+        doc.setFontSize(16);
+        doc.setTextColor(15, 66, 100);
+        doc.text('Reports Summary Management', 14, 28);
+      }
+
+      doc.setFontSize(10);
+      doc.setTextColor(100);
+      doc.text(`Date: ${new Date().toLocaleString()}`, 14, 40);
+
+      // Add Filter Info
+      doc.setFontSize(9);
+      const filterText = `Filters: Barangay: ${exportFilters.barangay}, Year: ${exportFilters.year}, Month: ${exportFilters.month}, Urgency: ${exportFilters.urgency}, Type: ${exportFilters.type}, Status: ${exportFilters.status}`;
+      doc.text(filterText, 14, 46);
+
+      // 4. Generate Table
+      const tableColumn = ["Title", "Reporter", "Type", "Contact", "Barangay", "Urgency", "Address", "Status", "Date"];
+      const tableRows: any[] = [];
+
+      exportData.forEach(report => {
+        const reportData = [
+          `${report.incident_type} - ${report.barangay}`,
+          report.reporter_name || 'N/A',
+          report.incident_type,
+          report.contact_number || 'N/A',
+          report.barangay,
+          report.urgency?.toUpperCase() || 'MEDIUM',
+          report.address || 'N/A',
+          (report.status === 'archived' ? 'resolved' : report.status).toUpperCase().replace('_', ' '),
+          new Date(report.created_at).toLocaleDateString()
+        ];
+        tableRows.push(reportData);
+      });
+
+      autoTable(doc, {
+        head: [tableColumn],
+        body: tableRows,
+        startY: 52,
+        theme: 'striped',
+        headStyles: { fillColor: [20, 184, 166], textColor: [255, 255, 255], fontSize: 10, fontStyle: 'bold' },
+        bodyStyles: { fontSize: 9 },
+        alternateRowStyles: { fillColor: [240, 250, 250] },
+        margin: { top: 52 },
+      });
+
+      // 5. Save the PDF
+      doc.save(`V-Waterworks_Reports_${new Date().toISOString().split('T')[0]}.pdf`);
+      setShowExportModal(false);
+    } catch (error) {
+      console.error('Error generating PDF:', error);
+      alert('Failed to generate PDF. Please try again.');
+    } finally {
+      setIsGeneratingPDF(false);
+    }
+  };
+
+
   // Filter reports based on active tab and filters
-  const filteredReports = reports
+  const filteredReports = reportsWithJO
     .filter((report) => {
       // Tab filter
       if (activeTab === 'active' && report.status === 'archived') return false;
@@ -267,10 +507,17 @@ const AdminReportsPage = () => {
       if (filterUrgency !== 'all' && report.urgency !== filterUrgency) return false;
 
       // Search filter
-      if (searchTerm && !report.incident_type.toLowerCase().includes(searchTerm.toLowerCase()) &&
-        !report.barangay.toLowerCase().includes(searchTerm.toLowerCase()) &&
-        !report.reporter_name.toLowerCase().includes(searchTerm.toLowerCase())) {
-        return false;
+      if (searchTerm) {
+        const term = searchTerm.toLowerCase();
+        if (
+          !report.incident_type.toLowerCase().includes(term) &&
+          !report.barangay.toLowerCase().includes(term) &&
+          !report.reporter_name.toLowerCase().includes(term) &&
+          !report.joFormatted.toLowerCase().includes(term) &&
+          !report.jobOrderNumber.includes(term)
+        ) {
+          return false;
+        }
       }
 
       return true;
@@ -318,10 +565,154 @@ const AdminReportsPage = () => {
     <AdminLayout>
       <div className="p-8">
         <div className="w-full max-w-[98%] mx-auto">
-          <div className="mb-8">
-            <h1 className="font-serif font-bold text-ocean text-4xl mb-2">Reports Management</h1>
-            <p className="text-gray-600">Manage approved reports and track their resolution status</p>
+          <div className="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <h1 className="font-serif font-bold text-ocean text-4xl mb-2">Reports Management</h1>
+              <p className="text-gray-600">Manage approved reports and track their resolution status</p>
+            </div>
+            <div className="flex flex-wrap gap-4">
+              <button
+                onClick={() => setShowExportModal(true)}
+                className="px-6 py-3 bg-ocean text-white rounded-xl font-bold hover:bg-ocean/90 transition-all duration-300 flex items-center gap-2 shadow-md cursor-pointer"
+              >
+                <i className="ri-file-pdf-line"></i>
+                Download Report (PDF)
+              </button>
+              <div className="relative group/monitor">
+                <button
+                  onClick={() => {
+                    setMonitorPage(1);
+                    setShowMonitorModal(!showMonitorModal);
+                  }}
+                  className={`relative px-6 py-3 border-2 transition-all duration-300 flex items-center gap-2 shadow-sm cursor-pointer rounded-xl font-bold ${showMonitorModal
+                      ? 'bg-aqua border-aqua text-white'
+                      : 'bg-white border-aqua text-aqua hover:bg-aqua hover:text-white'
+                    }`}
+                >
+                  <i className="ri-notification-3-line"></i>
+                  Monitor Reports
+                  {agingReports.filter(r => r.isWarning || r.isOverdue).length > 0 && (
+                    <span className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-white text-xs flex items-center justify-center rounded-full border-2 border-white animate-bounce">
+                      {agingReports.filter(r => r.isWarning || r.isOverdue).length}
+                    </span>
+                  )}
+                </button>
+
+                {/* Monitor Reports Popover (Facebook Menu Style) */}
+                {showMonitorModal && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setShowMonitorModal(false)}
+                    ></div>
+                    <div className="absolute top-full mt-3 right-0 w-[420px] bg-white rounded-2xl shadow-2xl z-50 border border-gray-100 overflow-hidden animate-in fade-in zoom-in duration-200 origin-top-right">
+                      {/* Popover Header */}
+                      <div className="p-5 border-b border-gray-50 flex items-center justify-between">
+                        <div>
+                          <h2 className="text-xl font-bold text-ocean flex items-center gap-2">
+                            Monitor Reports
+                          </h2>
+                          <p className="text-gray-500 text-xs mt-0.5">Real-time resolution tracking</p>
+                        </div>
+                        <button
+                          onClick={() => setShowMonitorModal(false)}
+                          className="w-8 h-8 flex items-center justify-center hover:bg-gray-100 text-gray-400 rounded-full transition-all cursor-pointer"
+                        >
+                          <i className="ri-close-line text-xl"></i>
+                        </button>
+                      </div>
+
+                      {/* Popover Content */}
+                      <div className="bg-gray-50/50 max-h-[450px] overflow-y-auto">
+                        {agingReports.length === 0 ? (
+                          <div className="text-center py-10 px-6">
+                            <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-3">
+                              <i className="ri-inbox-line text-3xl text-gray-300"></i>
+                            </div>
+                            <p className="text-gray-500 text-sm font-medium">No active reports to monitor.</p>
+                          </div>
+                        ) : (
+                          <div className="p-4 space-y-3">
+                            {agingReports.slice((monitorPage - 1) * itemsPerPage, monitorPage * itemsPerPage).map(report => (
+                              <div key={report.id} className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 hover:border-aqua/30 transition-all group/item">
+                                <div className="flex justify-between items-start mb-2">
+                                  <div className="flex-1 min-w-0 pr-2">
+                                    <h4 className="font-bold text-ocean truncate text-sm mb-0.5">{report.incident_type}</h4>
+                                    <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">{report.barangay}</p>
+                                  </div>
+                                  <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase whitespace-nowrap ${report.urgency === 'high' ? 'bg-red-100 text-red-600' :
+                                      report.urgency === 'medium' ? 'bg-orange-100 text-orange-600' : 'bg-green-100 text-green-600'
+                                    }`}>
+                                    {report.urgency}
+                                  </span>
+                                </div>
+
+                                <div className="space-y-1.5 mb-3">
+                                  <div className="flex items-center justify-between text-[11px]">
+                                    <span className="text-gray-500">Status</span>
+                                    <span className="font-bold text-ocean capitalize">{report.status.replace('_', ' ')}</span>
+                                  </div>
+                                  <div className="flex items-center justify-between text-[11px]">
+                                    <span className="text-gray-500">Days Active</span>
+                                    <span className={`font-bold ${report.isOverdue ? 'text-red-600' : report.isWarning ? 'text-orange-600' : 'text-blue-600'}`}>
+                                      {report.daysElapsed} Days
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <div className="pt-2 border-t border-gray-50">
+                                  <div className="flex items-center justify-between mb-1.5">
+                                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-tighter">Resolution Progress</span>
+                                    <span className={`text-[10px] font-bold ${report.isOverdue ? 'text-red-500' : 'text-aqua'}`}>
+                                      {report.isOverdue ? 'OVERDUE' : `${report.remainingDays}d left`}
+                                    </span>
+                                  </div>
+                                  <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                                    <div
+                                      className={`h-full transition-all duration-1000 ${report.isOverdue ? 'bg-red-500' : report.isWarning ? 'bg-orange-500' : 'bg-aqua'}`}
+                                      style={{ width: `${Math.min(100, (report.daysElapsed / 20) * 100)}%` }}
+                                    ></div>
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Popover Footer (Pagination) */}
+                      {agingReports.length > itemsPerPage && (
+                        <div className="p-4 bg-white border-t border-gray-50 flex items-center justify-center gap-4">
+                          <button
+                            onClick={() => setMonitorPage(prev => Math.max(prev - 1, 1))}
+                            disabled={monitorPage === 1}
+                            className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all ${monitorPage === 1 ? 'text-gray-200 cursor-not-allowed' : 'text-ocean hover:bg-gray-100'
+                              }`}
+                          >
+                            <i className="ri-arrow-left-s-line text-lg"></i>
+                          </button>
+
+                          <span className="text-sm font-bold text-gray-500">
+                            {monitorPage} / {Math.ceil(agingReports.length / itemsPerPage)}
+                          </span>
+
+                          <button
+                            onClick={() => setMonitorPage(prev => Math.min(prev + 1, Math.ceil(agingReports.length / itemsPerPage)))}
+                            disabled={monitorPage === Math.ceil(agingReports.length / itemsPerPage)}
+                            className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all ${monitorPage === Math.ceil(agingReports.length / itemsPerPage) ? 'text-gray-200 cursor-not-allowed' : 'text-ocean hover:bg-gray-100'
+                              }`}
+                          >
+                            <i className="ri-arrow-right-s-line text-lg"></i>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
           </div>
+
 
 
 
@@ -370,6 +761,7 @@ const AdminReportsPage = () => {
                     <option value="all">All Status</option>
                     <option value="pending">Pending</option>
                     <option value="in_progress">In Progress</option>
+                    <option value="paused">Paused</option>
                     <option value="resolved">Resolved</option>
                   </select>
                 )}
@@ -421,18 +813,45 @@ const AdminReportsPage = () => {
                   className="cursor-pointer"
                 >
                   <div className="flex items-start justify-between mb-4">
-                    <h3 className="font-bold text-ocean text-lg flex-1 pr-4">{report.incident_type} - {report.barangay}</h3>
-                    <span className={`px-4 py-2 rounded-full text-base font-semibold capitalize ${report.status === 'resolved' || report.status === 'archived'
-                      ? 'bg-gray-100 text-gray-600'
-                      : report.urgency === 'high'
-                        ? 'bg-red-100 text-red-700'
-                        : report.urgency === 'medium'
-                          ? 'bg-orange-100 text-orange-700'
-                          : 'bg-green-100 text-green-700'
-                      }`}>
-                      {report.urgency}
-                    </span>
+                    <div className="flex-1 pr-4">
+                      <div className="text-aqua font-bold text-sm mb-1">{report.joFormatted}</div>
+                      <h3 className="font-bold text-ocean text-lg mb-1">{report.incident_type} - {report.barangay}</h3>
+                      {report.status !== 'resolved' && report.status !== 'archived' && (
+                        <div className="flex items-center gap-2">
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${new Date(report.created_at).getTime() < new Date().getTime() - 20 * 24 * 60 * 60 * 1000
+                            ? 'bg-red-100 text-red-600'
+                            : new Date(report.created_at).getTime() < new Date().getTime() - 15 * 24 * 60 * 60 * 1000
+                              ? 'bg-orange-100 text-orange-600'
+                              : 'bg-blue-50 text-blue-600'
+                            }`}>
+                            {Math.floor((new Date().getTime() - new Date(report.created_at).getTime()) / (1000 * 60 * 60 * 24))} Days Active
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    <select
+                      value={report.urgency}
+                      onChange={(e) => {
+                        e.stopPropagation();
+                        handleInlineUrgencyChange(report.id, e.target.value);
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                      className={`px-4 py-1.5 rounded-full text-sm font-bold capitalize cursor-pointer transition-all focus:outline-none border-2 whitespace-nowrap ${report.status === 'resolved' || report.status === 'archived'
+                        ? 'bg-gray-50 border-gray-200 text-gray-400 cursor-not-allowed opacity-60'
+                        : report.urgency === 'high'
+                          ? 'bg-red-50 border-red-200 text-red-700'
+                          : report.urgency === 'medium'
+                            ? 'bg-orange-50 border-orange-200 text-orange-700'
+                            : 'bg-green-50 border-green-200 text-green-700'
+                        }`}
+                      disabled={report.status === 'resolved' || report.status === 'archived'}
+                    >
+                      <option value="low" className="bg-white text-green-700 pb-1">Low</option>
+                      <option value="medium" className="bg-white text-orange-700 pb-1">Medium</option>
+                      <option value="high" className="bg-white text-red-700 pb-1">High</option>
+                    </select>
                   </div>
+
 
                   <div className="space-y-2 mb-4">
                     <div className="text-sm text-gray-700">
@@ -447,17 +866,28 @@ const AdminReportsPage = () => {
                     <div className="text-sm text-gray-700">
                       <span className="font-medium">Reporter:</span> {report.reporter_name}
                     </div>
-                    <div className="text-sm text-gray-700">
+                    <div className="text-sm text-gray-700 flex items-center gap-2">
                       <span className="font-medium">Status:</span>
-                      <span className={`ml-1 capitalize font-semibold ${report.status === 'resolved' || report.status === 'archived' ? 'text-green-600' :
-                        report.status === 'in_progress' ? 'text-orange-600' :
-                          'text-red-600'
-                        }`}>
-                        {report.status === 'in_progress' ? 'In Progress' :
-                          (report.status === 'resolved' || report.status === 'archived') ? 'Resolved' :
-                            'Approved (Pending Action)'}
-                      </span>
+                      <select
+                        value={report.status}
+                        onChange={(e) => {
+                          e.stopPropagation();
+                          handleInlineStatusChange(report.id, e.target.value);
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                        className={`px-3 py-1 rounded-lg border-2 font-bold text-xs uppercase cursor-pointer transition-all focus:outline-none ${report.status === 'resolved' || report.status === 'archived' ? 'bg-green-50 border-green-200 text-green-600' :
+                          report.status === 'in_progress' ? 'bg-orange-50 border-orange-200 text-orange-600' :
+                            report.status === 'paused' ? 'bg-blue-50 border-blue-200 text-blue-600' :
+                              'bg-red-50 border-red-200 text-red-600'
+                          }`}
+                      >
+                        <option value="pending" className="bg-white text-red-600">Pending</option>
+                        <option value="in_progress" className="bg-white text-orange-600">In Progress</option>
+                        <option value="paused" className="bg-white text-blue-600">Paused</option>
+                        <option value="resolved" className="bg-white text-green-600">Resolved</option>
+                      </select>
                     </div>
+
                   </div>
 
                   <div className="pt-4 border-t border-gray-100">
@@ -551,12 +981,12 @@ const AdminReportsPage = () => {
           }}
         >
           <div
-            className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl cursor-default"
+            className="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl cursor-default"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Sticky Header */}
             <div className="flex items-center justify-between p-6 px-8 bg-white border-b border-gray-100 z-10 sticky top-0 shadow-sm">
-              <h2 className="font-bold text-ocean text-2xl">Edit Report Details</h2>
+              <h2 className="font-bold text-ocean text-2xl">Report Details</h2>
               <div className="flex items-center gap-3">
                 <button
                   onClick={() => setIsEditing(!isEditing)}
@@ -582,166 +1012,143 @@ const AdminReportsPage = () => {
             </div>
 
             <div className="flex-1 overflow-y-auto p-8">
-              <form onSubmit={handleEditSubmit} className="space-y-5">
-                <div>
-                  <label className="block text-sm font-semibold text-ocean mb-2">Report Title</label>
-                  <input
-                    type="text"
-                    value={editFormData.title}
-                    onChange={(e) => handleEditFormChange('title', e.target.value)}
-                    required
-                    disabled={!isEditing}
-                    placeholder="Enter report title"
-                    className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500'}`}
-                  />
+              <form onSubmit={handleEditSubmit} className="space-y-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Left Column */}
+                  <div className="space-y-5">
+                    <div>
+                      <label className="block text-sm font-semibold text-ocean mb-2 uppercase tracking-wider">Report Title</label>
+                      <input
+                        type="text"
+                        value={editFormData.title}
+                        onChange={(e) => handleEditFormChange('title', e.target.value)}
+                        required
+                        disabled={!isEditing}
+                        placeholder="Enter report title"
+                        className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500 font-bold'}`}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-semibold text-ocean mb-2 uppercase tracking-wider">Incident Type</label>
+                      <select
+                        value={editFormData.type}
+                        onChange={(e) => handleEditFormChange('type', e.target.value)}
+                        required
+                        disabled={!isEditing}
+                        className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm cursor-pointer appearance-none transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500 font-bold'}`}
+                        style={{
+                          backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23666' d='M6 9L1 4h10z'/%3E%3C/svg%3E")`,
+                          backgroundRepeat: 'no-repeat',
+                          backgroundPosition: 'right 1rem center',
+                          backgroundSize: '12px'
+                        }}
+                      >
+                        <option value="">Select incident type</option>
+                        <option value="Low Pressure">Low Pressure</option>
+                        <option value="No Water Supply">No Water Supply</option>
+                        <option value="Leaking">Leaking</option>
+                        <option value="Stolen Meter">Stolen Meter</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-semibold text-ocean mb-2 uppercase tracking-wider">Barangay</label>
+                      <select
+                        value={editFormData.barangay}
+                        onChange={(e) => handleEditFormChange('barangay', e.target.value)}
+                        required
+                        disabled={!isEditing}
+                        className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm cursor-pointer transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500 font-bold'}`}
+                      >
+                        <option value="">Select barangay</option>
+                        <option value="Balacanas">Balacanas</option>
+                        <option value="Dayawan">Dayawan</option>
+                        <option value="Imelda">Imelda</option>
+                        <option value="Katipunan">Katipunan</option>
+                        <option value="Kimaya">Kimaya</option>
+                        <option value="Looc">Looc</option>
+                        <option value="Poblacion 1">Poblacion 1</option>
+                        <option value="Poblacion 2">Poblacion 2</option>
+                        <option value="Poblacion 3">Poblacion 3</option>
+                        <option value="San Martin">San Martin</option>
+                        <option value="Tambobong">Tambobong</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-semibold text-ocean mb-2 uppercase tracking-wider">Address</label>
+                      <input
+                        type="text"
+                        value={editFormData.address}
+                        onChange={(e) => handleEditFormChange('address', e.target.value)}
+                        disabled={!isEditing}
+                        placeholder="Enter complete address"
+                        className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500 font-bold'}`}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Right Column */}
+                  <div className="space-y-5">
+                    <div>
+                      <label className="block text-sm font-semibold text-ocean mb-2 uppercase tracking-wider">Reporter Name</label>
+                      <input
+                        type="text"
+                        value={editFormData.name}
+                        onChange={(e) => handleEditFormChange('name', e.target.value)}
+                        disabled={!isEditing}
+                        placeholder="Enter reporter name"
+                        className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500 font-bold'}`}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-semibold text-ocean mb-2 uppercase tracking-wider">Contact Number</label>
+                      <input
+                        type="tel"
+                        value={editFormData.contact}
+                        onChange={(e) => handleEditFormChange('contact', e.target.value)}
+                        disabled={!isEditing}
+                        placeholder="09XX XXX XXXX"
+                        maxLength={11}
+                        pattern="[0-9]{11}"
+                        className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500 font-bold'}`}
+                      />
+                    </div>
+
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-sm font-semibold text-ocean mb-2">Incident Type</label>
-                  <select
-                    value={editFormData.type}
-                    onChange={(e) => handleEditFormChange('type', e.target.value)}
-                    required
-                    disabled={!isEditing}
-                    className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm cursor-pointer appearance-none transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500'}`}
-                    style={{
-                      backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23666' d='M6 9L1 4h10z'/%3E%3C/svg%3E")`,
-                      backgroundRepeat: 'no-repeat',
-                      backgroundPosition: 'right 1rem center',
-                      backgroundSize: '12px'
-                    }}
-                  >
-                    <option value="">Select incident type</option>
-                    <option value="Low Pressure">Low Pressure</option>
-                    <option value="No Water">No Water Supply</option>
-                    <option value="Leak">Water Leak</option>
-                    <option value="Water Quality">Water Quality Issue</option>
-                    <option value="Valve Issue">Valve Problem</option>
-                    <option value="Other">Other</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-semibold text-ocean mb-2">Barangay</label>
-                  <select
-                    value={editFormData.barangay}
-                    onChange={(e) => handleEditFormChange('barangay', e.target.value)}
-                    required
-                    disabled={!isEditing}
-                    className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm cursor-pointer transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500'}`}
-                  >
-                    <option value="">Select barangay</option>
-                    <option value="Balacanas">Balacanas</option>
-                    <option value="Dayawan">Dayawan</option>
-                    <option value="Imelda">Imelda</option>
-                    <option value="Katipunan">Katipunan</option>
-                    <option value="Kimaya">Kimaya</option>
-                    <option value="Looc">Looc</option>
-                    <option value="Poblacion 1">Poblacion 1</option>
-                    <option value="Poblacion 2">Poblacion 2</option>
-                    <option value="Poblacion 3">Poblacion 3</option>
-                    <option value="San Martin">San Martin</option>
-                    <option value="Tambobong">Tambobong</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-semibold text-ocean mb-2">Address</label>
-                  <input
-                    type="text"
-                    value={editFormData.address}
-                    onChange={(e) => handleEditFormChange('address', e.target.value)}
-                    disabled={!isEditing}
-                    placeholder="Enter complete address"
-                    className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500'}`}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-semibold text-ocean mb-2">Reporter Name</label>
-                  <input
-                    type="text"
-                    value={editFormData.name}
-                    onChange={(e) => handleEditFormChange('name', e.target.value)}
-                    disabled={!isEditing}
-                    placeholder="Enter reporter name"
-                    className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500'}`}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-semibold text-ocean mb-2">Contact Number</label>
-                  <input
-                    type="tel"
-                    value={editFormData.contact}
-                    onChange={(e) => handleEditFormChange('contact', e.target.value)}
-                    disabled={!isEditing}
-                    placeholder="09XX XXX XXXX"
-                    maxLength={11}
-                    pattern="[0-9]{11}"
-                    className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500'}`}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-semibold text-ocean mb-2">Urgency Level</label>
-                  <select
-                    value={editFormData.urgency}
-                    onChange={(e) => handleEditFormChange('urgency', e.target.value)}
-                    required
-                    disabled={!isEditing}
-                    className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm cursor-pointer transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500'}`}
-                  >
-                    <option value="low">Low</option>
-                    <option value="medium">Medium</option>
-                    <option value="high">High</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-semibold text-ocean mb-2">Update Status</label>
-                  <select
-                    value={editFormData.status}
-                    onChange={(e) => handleEditFormChange('status', e.target.value)}
-                    required
-                    disabled={!isEditing}
-                    className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm cursor-pointer transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500'}`}
-                  >
-                    <option value="pending">Pending</option>
-                    <option value="in_progress">In Progress</option>
-                    <option value="resolved">Resolved</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-semibold text-ocean mb-2">Description</label>
+                <div className="border-t border-gray-100 pt-6">
+                  <label className="block text-sm font-semibold text-ocean mb-3 uppercase tracking-wider">Detailed Description</label>
                   <textarea
                     value={editFormData.description}
                     onChange={(e) => handleEditFormChange('description', e.target.value)}
                     required
                     disabled={!isEditing}
                     rows={4}
-                    className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua resize-none text-sm transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-500'}`}
+                    className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua resize-none text-sm transition-all ${isEditing ? 'border-gray-300 bg-white' : 'border-gray-100 bg-gray-50 text-gray-700 leading-relaxed'}`}
                   ></textarea>
                 </div>
 
                 {editFormData.image_url && (
-                  <div className="mt-4">
-                    <label className="block text-sm font-semibold text-ocean mb-2">Report Image</label>
+                  <div className="border-t border-gray-100 pt-6">
+                    <label className="block text-sm font-semibold text-ocean mb-3 uppercase tracking-wider">Reported Image</label>
                     <div
-                      className="relative rounded-xl overflow-hidden cursor-zoom-in group"
+                      className="relative rounded-2xl overflow-hidden cursor-zoom-in group max-w-lg mx-auto shadow-md"
                       onClick={() => setShowImageFullscreen(true)}
                     >
                       <img
                         src={editFormData.image_url}
                         alt="Report"
-                        className="w-full h-48 object-cover transition-transform duration-500 group-hover:scale-105"
+                        className="w-full h-auto max-h-[300px] object-contain bg-gray-50 transition-transform duration-500 group-hover:scale-105"
                       />
                       <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                        <i className="ri-zoom-in-line text-3xl text-white"></i>
+                        <i className="ri-zoom-in-line text-4xl text-white"></i>
                       </div>
                     </div>
-                    <p className="text-xs text-gray-400 mt-2 italic text-center">Click image to enlarge</p>
+                    <p className="text-xs text-gray-400 mt-3 italic text-center font-medium">Click image to enlarge</p>
                   </div>
                 )}
 
@@ -967,6 +1374,201 @@ const AdminReportsPage = () => {
             className="max-w-full max-h-full object-contain rounded-lg shadow-2xl transition-transform duration-300 transform scale-100 cursor-default"
             onClick={(e) => e.stopPropagation()}
           />
+        </div>
+      )}
+
+      {/* Aging Alerts Modal (Automatic Popups) */}
+      {agingAlerts.length > 0 && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[100] p-4">
+          <div className="bg-white rounded-3xl p-8 max-w-lg w-full shadow-2xl animate-in fade-in zoom-in duration-300">
+            <div className="text-center mb-6">
+              <div className="w-20 h-20 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-4 border-4 border-orange-50">
+                <i className="ri-error-warning-fill text-4xl text-orange-500 animate-pulse"></i>
+              </div>
+              <h2 className="text-2xl font-bold text-ocean mb-2">Aging Reports Warning</h2>
+              <p className="text-gray-600">The following reports are nearing or have exceeded the 20-day resolution limit.</p>
+            </div>
+
+            <div className="max-h-[300px] overflow-y-auto mb-8 space-y-3 pr-2 scrollbar-thin scrollbar-thumb-gray-200">
+              {agingAlerts.map(report => (
+                <div key={report.id} className={`p-4 rounded-2xl border ${report.isOverdue ? 'bg-red-50 border-red-100' : 'bg-orange-50 border-orange-100'}`}>
+                  <div className="flex justify-between items-start mb-1">
+                    <p className="font-bold text-ocean truncate flex-1">{report.incident_type} - {report.barangay}</p>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${report.isOverdue ? 'bg-red-200 text-red-700' : 'bg-orange-200 text-orange-700'}`}>
+                      {report.isOverdue ? 'Overdue' : 'Nearing Limit'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-500 font-medium">Elapsed: {report.daysElapsed} days • {report.isOverdue ? `${Math.abs(report.remainingDays)} days overdue` : `${report.remainingDays} days remaining`}</p>
+                </div>
+              ))}
+            </div>
+
+            <button
+              onClick={() => setAgingAlerts([])}
+              className="w-full py-4 bg-ocean text-white rounded-2xl font-bold hover:bg-aqua transition-all duration-300 shadow-xl cursor-pointer"
+            >
+              Okay
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Export Filter Modal */}
+      {showExportModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[100] p-4 cursor-pointer" onClick={() => setShowExportModal(false)}>
+          <div className="bg-white rounded-3xl max-w-2xl w-full shadow-2xl animate-in fade-in zoom-in duration-300 cursor-default overflow-hidden" onClick={e => e.stopPropagation()}>
+            <div className="p-8 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-ocean to-aqua">
+              <div className="text-white">
+                <h2 className="text-2xl font-bold mb-1 flex items-center gap-2">
+                  <i className="ri-file-pdf-line"></i>
+                  Export PDF Report
+                </h2>
+                <p className="text-white/80 text-sm">Apply filters to generate a detailed report</p>
+              </div>
+              <button
+                onClick={() => setShowExportModal(false)}
+                className="w-10 h-10 flex items-center justify-center bg-white/10 hover:bg-white/20 text-white rounded-xl transition-all cursor-pointer"
+              >
+                <i className="ri-close-line text-2xl"></i>
+              </button>
+            </div>
+
+            <div className="p-8 space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-ocean uppercase tracking-widest flex items-center gap-2">
+                    <i className="ri-map-pin-line"></i> Barangay
+                  </label>
+                  <select
+                    value={exportFilters.barangay}
+                    onChange={(e) => setExportFilters({ ...exportFilters, barangay: e.target.value })}
+                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm font-medium cursor-pointer"
+                  >
+                    <option value="all">All Barangays</option>
+                    <option value="Balacanas">Balacanas</option>
+                    <option value="Dayawan">Dayawan</option>
+                    <option value="Imelda">Imelda</option>
+                    <option value="Katipunan">Katipunan</option>
+                    <option value="Kimaya">Kimaya</option>
+                    <option value="Looc">Looc</option>
+                    <option value="Poblacion 1">Poblacion 1</option>
+                    <option value="Poblacion 2">Poblacion 2</option>
+                    <option value="Poblacion 3">Poblacion 3</option>
+                    <option value="San Martin">San Martin</option>
+                    <option value="Tambobong">Tambobong</option>
+                  </select>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-ocean uppercase tracking-widest flex items-center gap-2">
+                    <i className="ri-calendar-line"></i> Year
+                  </label>
+                  <select
+                    value={exportFilters.year}
+                    onChange={(e) => setExportFilters({ ...exportFilters, year: e.target.value })}
+                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm font-medium cursor-pointer"
+                  >
+                    <option value="all">All Years</option>
+                    {[2025, 2026].map(y => (
+                      <option key={y} value={y}>{y}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-ocean uppercase tracking-widest flex items-center gap-2">
+                    <i className="ri-calendar-event-line"></i> Month
+                  </label>
+                  <select
+                    value={exportFilters.month}
+                    onChange={(e) => setExportFilters({ ...exportFilters, month: e.target.value })}
+                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm font-medium cursor-pointer"
+                  >
+                    <option value="all">All Months</option>
+                    {['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map(m => (
+                      <option key={m} value={m}>{m}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-ocean uppercase tracking-widest flex items-center gap-2">
+                    <i className="ri-error-warning-line"></i> Urgency Level
+                  </label>
+                  <select
+                    value={exportFilters.urgency}
+                    onChange={(e) => setExportFilters({ ...exportFilters, urgency: e.target.value })}
+                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm font-medium cursor-pointer"
+                  >
+                    <option value="all">All Urgency</option>
+                    <option value="high">High</option>
+                    <option value="medium">Medium</option>
+                    <option value="low">Low</option>
+                  </select>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-ocean uppercase tracking-widest flex items-center gap-2">
+                    <i className="ri-question-line"></i> Incident Type
+                  </label>
+                  <select
+                    value={exportFilters.type}
+                    onChange={(e) => setExportFilters({ ...exportFilters, type: e.target.value })}
+                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm font-medium cursor-pointer"
+                  >
+                    <option value="all">All Types</option>
+                    <option value="Low Pressure">Low Pressure</option>
+                    <option value="No Water Supply">No Water Supply</option>
+                    <option value="Leaking">Leaking</option>
+                    <option value="Stolen Meter">Stolen Meter</option>
+                  </select>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-ocean uppercase tracking-widest flex items-center gap-2">
+                    <i className="ri-checkbox-circle-line"></i> Status
+                  </label>
+                  <select
+                    value={exportFilters.status}
+                    onChange={(e) => setExportFilters({ ...exportFilters, status: e.target.value })}
+                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua text-sm font-medium cursor-pointer"
+                  >
+                    <option value="all">All Status</option>
+                    <option value="pending">Pending</option>
+                    <option value="in_progress">In Progress</option>
+                    <option value="paused">Paused</option>
+                    <option value="resolved">Resolved</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex gap-4 pt-4 mt-4">
+                <button
+                  onClick={() => setShowExportModal(false)}
+                  className="flex-1 py-4 border-2 border-gray-200 text-gray-500 rounded-2xl font-bold hover:bg-gray-50 transition-all duration-300 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleDownloadPDF}
+                  disabled={isGeneratingPDF}
+                  className="flex-3 py-4 bg-ocean text-white rounded-2xl font-bold hover:bg-aqua transition-all duration-300 shadow-xl shadow-ocean/20 flex items-center justify-center gap-3 cursor-pointer disabled:opacity-70 disabled:cursor-wait"
+                >
+                  {isGeneratingPDF ? (
+                    <>
+                      <i className="ri-loader-4-line animate-spin text-xl"></i>
+                      Generating PDF...
+                    </>
+                  ) : (
+                    <>
+                      <i className="ri-download-2-line text-xl"></i>
+                      Generate & Download PDF
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </AdminLayout>

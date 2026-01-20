@@ -48,7 +48,7 @@ const PublicChartPage = () => {
     ];
 
     const INCIDENT_TYPES = [
-        "Low Pressure", "No Water", "Leak", "Water Quality", "Valve Issue"
+        "Low Pressure", "Leaking", "Stolen Meter", "No Water Supply"
     ];
 
     useEffect(() => {
@@ -97,13 +97,13 @@ const PublicChartPage = () => {
 
         // 1. Category Filter
         if (filterCategory === 'approved') {
-            filtered = filtered.filter(r => r.status === 'pending' || r.status === 'in_progress');
+            filtered = filtered.filter(r => r.status === 'pending' || r.status === 'in_progress' || r.status === 'paused');
         } else if (filterCategory === 'resolved') {
             filtered = filtered.filter(r => r.status === 'resolved' || r.status === 'archived');
         } else {
             // "total" - exclude pending_review if necessary, but usually public charts show all approved ones
             // Based on earlier context, approved status includes pending, in_progress, resolved, archived
-            filtered = filtered.filter(r => ['pending', 'in_progress', 'resolved', 'archived'].includes(r.status));
+            filtered = filtered.filter(r => ['pending', 'in_progress', 'paused', 'resolved', 'archived'].includes(r.status));
         }
 
         // 2. Barangay Filter

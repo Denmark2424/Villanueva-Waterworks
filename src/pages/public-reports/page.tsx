@@ -16,7 +16,7 @@ const PublicReportsPage = () => {
         .from('reports')
         .select('*')
         // Show approved reports (pending, in_progress, resolved, archived)
-        .in('status', ['pending', 'in_progress', 'resolved', 'archived'])
+        .in('status', ['pending', 'in_progress', 'paused', 'resolved', 'archived'])
         .order('created_at', { ascending: false });
 
       if (error) throw error;
@@ -142,6 +142,7 @@ const PublicReportsPage = () => {
                     <option value="all">All Status</option>
                     <option value="pending">Pending</option>
                     <option value="in_progress">In Progress</option>
+                    <option value="paused">Paused</option>
                     <option value="resolved">Resolved</option>
                   </select>
                 </div>
@@ -225,9 +226,13 @@ const PublicReportsPage = () => {
                           <span className="font-medium text-gray-400 mr-2">Status:</span>
                           <span className={`capitalize font-bold px-2 py-0.5 rounded-lg text-xs ${report.status === 'resolved' || report.status === 'archived' ? 'bg-green-50 text-green-600' :
                             report.status === 'in_progress' ? 'bg-orange-50 text-orange-600' :
-                              'bg-red-50 text-red-600'
+                              report.status === 'paused' ? 'bg-blue-50 text-blue-600' :
+                                'bg-red-50 text-red-600'
                             }`}>
-                            {report.status === 'in_progress' ? 'In Progress' : (report.status === 'resolved' || report.status === 'archived') ? 'Resolved' : 'Pending Action'}
+                            {report.status === 'in_progress' ? 'In Progress' :
+                              report.status === 'paused' ? 'Paused' :
+                                (report.status === 'resolved' || report.status === 'archived') ? 'Resolved' :
+                                  'Pending'}
                           </span>
                         </div>
                       </div>

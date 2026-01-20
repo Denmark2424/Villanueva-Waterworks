@@ -44,10 +44,10 @@ const AdminOverviewPage = () => {
           { data: smsData }
         ] = await Promise.all([
           supabase.from('reports').select('*', { count: 'exact', head: true }).not('status', 'in', '("pending_review","rejected")'),
-          supabase.from('reports').select('*', { count: 'exact', head: true }).in('status', ['pending', 'in_progress']),
-          supabase.from('reports').select('*', { count: 'exact', head: true }).in('status', ['resolved', 'archived', 'fixed']),
+          supabase.from('reports').select('*', { count: 'exact', head: true }).in('status', ['pending', 'in_progress', 'paused']),
+          supabase.from('reports').select('*', { count: 'exact', head: true }).in('status', ['resolved', 'archived']),
           supabase.from('sms_notifications').select('recipient_count').eq('status', 'sent'),
-          supabase.from('reports').select('*').in('status', ['pending', 'in_progress']).order('created_at', { ascending: false }).limit(5),
+          supabase.from('reports').select('*').in('status', ['pending', 'in_progress', 'paused']).order('created_at', { ascending: false }).limit(5),
           supabase.from('sms_notifications').select('*').eq('status', 'sent').order('sent_at', { ascending: false }).limit(5)
         ]);
 
@@ -61,7 +61,7 @@ const AdminOverviewPage = () => {
         setRecentReports((reportsData || []).map(r => ({
           id: r.id,
           type: r.incident_type,
-          status: r.status === 'resolved' ? 'success' : r.status === 'in_progress' ? 'in-progress' : 'pending',
+          status: r.status === 'resolved' ? 'success' : r.status === 'in_progress' ? 'in-progress' : r.status === 'paused' ? 'paused' : 'pending',
           date: new Date(r.created_at).toLocaleDateString(),
           barangay: r.barangay
         })));
@@ -190,9 +190,12 @@ const AdminOverviewPage = () => {
                         </div>
                         <span className={`px-4 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-wider shadow-sm ${report.status === 'success' ? 'bg-green-100 text-green-700' :
                           report.status === 'in-progress' ? 'bg-orange-100 text-orange-700' :
-                            'bg-red-100 text-red-700'
+                            report.status === 'paused' ? 'bg-blue-100 text-blue-700' :
+                              'bg-red-100 text-red-700'
                           }`}>
-                          {report.status === 'in-progress' ? 'In Progress' : report.status === 'success' ? 'Resolved' : 'Pending'}
+                          {report.status === 'in-progress' ? 'In Progress' :
+                            report.status === 'paused' ? 'Paused' :
+                              report.status === 'success' ? 'Resolved' : 'Pending'}
                         </span>
                       </div>
                     )) : (
