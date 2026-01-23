@@ -1,9 +1,8 @@
 {
-  "builds": [
+  "rewrites": [
     {
-      "src": "package.json",
-      "use": "@vercel/static-build",
-      "config": { "distDir": "out" }
+      "source": "/(.*)",
+      "destination": "/index.html"
     }
   ]
 }
