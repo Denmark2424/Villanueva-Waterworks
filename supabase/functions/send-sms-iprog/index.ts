@@ -57,51 +57,66 @@ serve(async (req) => {
             console.error('JSON parse error:', e);
             return {};
         });
-        const { notificationId, senderName } = body;
+        const { notificationId, senderName, phoneNumber, message } = body;
 
-        if (!notificationId) {
-            console.error('Missing notificationId in body:', body);
-            throw new Error('Property "notificationId" is required in request body');
+        // Validated State
+        let messageToSend = '';
+        let validRecipients: { phone_number: string, barangay_id?: string }[] = [];
+        let isDirectMode = false;
+
+        // MODE 1: Direct Transactional SMS (via phoneNumber + message)
+        if (phoneNumber && message) {
+            console.log('Mode: Direct Transactional SMS');
+            isDirectMode = true;
+            messageToSend = message;
+            validRecipients = [{ phone_number: phoneNumber }];
         }
+        // MODE 2: Bulk Notification (via notificationId) 
+        else if (notificationId) {
+            console.log('Mode: Bulk Notification via DB');
 
-        console.log('Fetching notification:', notificationId);
+            console.log('Fetching notification:', notificationId);
 
-        // Get notification details
-        const { data: notification, error: notificationError } = await supabase
-            .from('sms_notifications')
-            .select('*')
-            .eq('id', notificationId)
-            .single();
+            // Get notification details
+            const { data: notification, error: notificationError } = await supabase
+                .from('sms_notifications')
+                .select('*')
+                .eq('id', notificationId)
+                .single();
 
-        if (notificationError || !notification) {
-            console.error('Notification fetch error:', notificationError);
-            throw new Error(`Notification not found: ${notificationError?.message || 'Unknown error'}`);
+            if (notificationError || !notification) {
+                console.error('Notification fetch error:', notificationError);
+                throw new Error(`Notification not found: ${notificationError?.message || 'Unknown error'}`);
+            }
+
+            messageToSend = notification.message;
+            console.log('Message to send:', messageToSend);
+
+            // Get recipients based on target barangays
+            let query = supabase
+                .from('barangay_contacts')
+                .select('phone_number, barangay_id')
+                .eq('is_active', true);
+
+            if (notification.target_barangays && notification.target_barangays.length > 0) {
+                query = query.in('barangay_id', notification.target_barangays);
+            }
+
+            const { data: contacts, error: contactsError } = await query;
+
+            if (contactsError) {
+                console.error('Contacts fetch error:', contactsError);
+                throw new Error(`Failed to fetch contacts: ${contactsError.message}`);
+            }
+
+            validRecipients = contacts?.filter(c => c.phone_number && c.phone_number.trim() !== '') || [];
+        } else {
+            throw new Error('Invalid Request: Provide either (phoneNumber + message) OR notificationId');
         }
-
-        console.log('Message to send:', notification.message);
-
-        // Get recipients based on target barangays
-        let query = supabase
-            .from('barangay_contacts')
-            .select('phone_number, barangay_id')
-            .eq('is_active', true);
-
-        if (notification.target_barangays && notification.target_barangays.length > 0) {
-            query = query.in('barangay_id', notification.target_barangays);
-        }
-
-        const { data: contacts, error: contactsError } = await query;
-
-        if (contactsError) {
-            console.error('Contacts fetch error:', contactsError);
-            throw new Error(`Failed to fetch contacts: ${contactsError.message}`);
-        }
-
-        const validRecipients = contacts?.filter(c => c.phone_number && c.phone_number.trim() !== '') || [];
 
         if (validRecipients.length === 0) {
             console.error('No recipients found');
-            throw new Error('No recipients found with valid phone numbers in the selected barangays.');
+            throw new Error('No recipients found with valid phone numbers.');
         }
 
         // Get IPROG API key from environment
@@ -148,7 +163,7 @@ serve(async (req) => {
         const payload = {
             api_token: iprogApiKey,
             phone_number: normalizedNumbers.join(','),
-            message: notification.message,
+            message: messageToSend,
             sender_name: dynamicSender
         };
 
@@ -184,7 +199,7 @@ serve(async (req) => {
         if (isSuccess && !isSampleResponse) {
             // Log success to DB
             const logInserts = normalizedNumbers.map(num => ({
-                notification_id: notificationId,
+                notification_id: isDirectMode ? null : notificationId,
                 phone_number: num,
                 status: 'sent',
                 network: 'Unknown',
@@ -193,15 +208,17 @@ serve(async (req) => {
 
             await supabase.from('sms_logs').insert(logInserts);
 
-            // Update notification
-            await supabase
-                .from('sms_notifications')
-                .update({
-                    status: 'sent',
-                    recipient_count: normalizedNumbers.length,
-                    sent_at: new Date().toISOString(),
-                })
-                .eq('id', notificationId);
+            // Update notification only if in bulk mode
+            if (!isDirectMode && notificationId) {
+                await supabase
+                    .from('sms_notifications')
+                    .update({
+                        status: 'sent',
+                        recipient_count: normalizedNumbers.length,
+                        sent_at: new Date().toISOString(),
+                    })
+                    .eq('id', notificationId);
+            }
 
             return new Response(
                 JSON.stringify({

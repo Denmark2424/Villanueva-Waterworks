@@ -441,7 +441,7 @@ const AdminReportsPage = () => {
 
       doc.setFontSize(10);
       doc.setTextColor(100);
-      doc.text(`Date: ${new Date().toLocaleString()}`, 14, 40);
+      doc.text(`Date Generated: ${new Date().toLocaleString()}`, 14, 40);
 
       // Add Filter Info
       doc.setFontSize(9);
@@ -585,8 +585,8 @@ const AdminReportsPage = () => {
                     setShowMonitorModal(!showMonitorModal);
                   }}
                   className={`relative px-6 py-3 border-2 transition-all duration-300 flex items-center gap-2 shadow-sm cursor-pointer rounded-xl font-bold ${showMonitorModal
-                      ? 'bg-aqua border-aqua text-white'
-                      : 'bg-white border-aqua text-aqua hover:bg-aqua hover:text-white'
+                    ? 'bg-aqua border-aqua text-white'
+                    : 'bg-white border-aqua text-aqua hover:bg-aqua hover:text-white'
                     }`}
                 >
                   <i className="ri-notification-3-line"></i>
@@ -641,7 +641,7 @@ const AdminReportsPage = () => {
                                     <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">{report.barangay}</p>
                                   </div>
                                   <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase whitespace-nowrap ${report.urgency === 'high' ? 'bg-red-100 text-red-600' :
-                                      report.urgency === 'medium' ? 'bg-orange-100 text-orange-600' : 'bg-green-100 text-green-600'
+                                    report.urgency === 'medium' ? 'bg-orange-100 text-orange-600' : 'bg-green-100 text-green-600'
                                     }`}>
                                     {report.urgency}
                                   </span>
@@ -864,7 +864,7 @@ const AdminReportsPage = () => {
                       <span className="font-medium">Date:</span> {new Date(report.created_at).toLocaleDateString()}
                     </div>
                     <div className="text-sm text-gray-700">
-                      <span className="font-medium">Reporter:</span> {report.reporter_name}
+                      <span className="font-medium">Reported by:</span> {report.reporter_name}
                     </div>
                     <div className="text-sm text-gray-700 flex items-center gap-2">
                       <span className="font-medium">Status:</span>

@@ -32,22 +32,7 @@ const AdminSMSPage = () => {
   const [contactsCurrentPage, setContactsCurrentPage] = useState(1);
   const itemsPerPage = 5;
 
-  const approvedTemplates = [
-    {
-      id: 'ka-prets-v1',
-      title: 'Water Service Interruption',
-      header: 'Ka Prets',
-      message: 'Water service is temporarily unavailable due to ongoing repairs.'
-    }
-  ];
 
-  const applyTemplate = (template: typeof approvedTemplates[0]) => {
-    setFormData({
-      ...formData,
-      title: template.title,
-      message: template.message
-    });
-  };
 
   const [dialog, setDialog] = useState<{
     isOpen: boolean;
@@ -379,10 +364,6 @@ const AdminSMSPage = () => {
           } else {
             console.error('SMS Logical Error:', result);
             let errorMessage = result.error || 'Unknown error';
-
-            if (result.isSample) {
-              errorMessage = "⚠️ SANBOX MODE DETECTED\n" + errorMessage;
-            }
 
             if (errorMessage.includes('not authorized') || errorMessage.includes('api_token')) {
               errorMessage = 'IPROG API Error: The API Token configured is invalid or not authorized.\n' + errorMessage;
@@ -967,29 +948,6 @@ const AdminSMSPage = () => {
                     className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua focus:border-transparent resize-none transition-all text-sm shadow-sm"
                   ></textarea>
 
-                  {/* Template Presets */}
-                  <div className="mt-4 p-4 bg-gray-50 rounded-2xl border border-dashed border-gray-200">
-                    <div className="flex items-center gap-2 mb-3 text-ocean">
-                      <i className="ri-layout-grid-line"></i>
-                      <span className="text-xs font-bold uppercase tracking-wider">Approved Templates (IPROG)</span>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {approvedTemplates.map(t => (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() => applyTemplate(t)}
-                          className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-[11px] font-semibold text-ocean hover:border-aqua hover:text-aqua transition-all cursor-pointer shadow-sm hover:shadow-md"
-                        >
-                          {t.header}: {t.title}
-                        </button>
-                      ))}
-                    </div>
-                    <p className="text-[10px] text-gray-400 mt-3 leading-relaxed">
-                      <i className="ri-information-line mr-1"></i>
-                      Your message <strong>must</strong> exactly match an approved template in your IPROG dashboard to be delivered.
-                    </p>
-                  </div>
                 </div>
 
                 <div>

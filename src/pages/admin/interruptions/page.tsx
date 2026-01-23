@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import AdminLayout from '../../../components/feature/AdminLayout';
-import { supabase } from '../../../lib/supabase';
+import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY } from '../../../lib/supabase';
 import jsPDF from 'jspdf';
 
 const AdminInterruptionsPage = () => {
@@ -128,36 +128,48 @@ const AdminInterruptionsPage = () => {
       const startY = 38;
       const lineGap = 6;
       const labelX = 10;
-      const valueX = 40;
-      const commonWidth = 50;
+      const valueX = 46;
+      const commonWidth = 33;
 
       doc.setFontSize(9);
       doc.setLineWidth(0.1);
 
       // Date
+      const headerValueX = 34;
       doc.setFont('helvetica', 'bold');
       doc.text('DATE:', labelX, startY);
       doc.setFont('helvetica', 'normal');
-      doc.text(new Date().toLocaleDateString(), valueX, startY);
-      doc.line(valueX, startY + 1, valueX + commonWidth, startY + 1);
+      doc.text(new Date().toLocaleDateString(), headerValueX, startY);
+      doc.line(headerValueX, startY + 1, headerValueX + 25, startY + 1);
 
       // Job Order #
       doc.setFont('helvetica', 'bold');
       doc.text('JOB ORDER #:', labelX, startY + lineGap);
       doc.setFont('helvetica', 'normal');
-      doc.text(jobOrderNo.toString().padStart(4, '0'), valueX, startY + lineGap);
-      doc.line(valueX, startY + lineGap + 1, valueX + commonWidth, startY + lineGap + 1);
+      doc.text(jobOrderNo.toString().padStart(4, '0'), headerValueX, startY + lineGap);
+      doc.line(headerValueX, startY + lineGap + 1, headerValueX + 25, startY + lineGap + 1);
 
       // Concern (with two underlined lines)
+      const concernValueX = 28;
       const concernY = startY + lineGap * 2;
       doc.setFont('helvetica', 'bold');
       doc.text('CONCERN:', labelX, concernY);
       doc.setFont('helvetica', 'normal');
-      const concernText = report.description || report.description || '';
-      const concernLines = doc.splitTextToSize(concernText, pageWidth - 50);
-      doc.text(concernLines.slice(0, 2), valueX, concernY);
-      doc.line(valueX, concernY + 1, pageWidth - 10, concernY + 1);
-      doc.line(valueX, concernY + 7, pageWidth - 10, concernY + 7);
+      const concernText = report.description || '';
+
+      // Split text: first line is shorter to account for label
+      const firstLineText = doc.splitTextToSize(concernText, pageWidth - concernValueX - 10)[0] || '';
+      doc.text(firstLineText, concernValueX, concernY);
+      doc.line(concernValueX, concernY + 1, pageWidth - 10, concernY + 1);
+
+      // Second line text and underline (starts from labelX)
+      const remainingTextAfterFirst = concernText.substring(firstLineText.length).trim();
+      let secondLineText = '';
+      if (remainingTextAfterFirst) {
+        secondLineText = doc.splitTextToSize(remainingTextAfterFirst, pageWidth - labelX - 10)[0] || '';
+        doc.text(secondLineText, labelX, concernY + 6);
+      }
+      doc.line(labelX, concernY + 7, pageWidth - 10, concernY + 7);
 
       // Details Section (Location, Reported By, Contact, Plumber)
       const detailsStartY = concernY + 14;
@@ -177,9 +189,10 @@ const AdminInterruptionsPage = () => {
 
       // Remarks & Signature (Leveled)
       const remarksY = detailsStartY + lineGap * 5;
+      doc.setFontSize(11);
       doc.setFont('helvetica', 'bold');
       doc.text('Remarks:', labelX, remarksY);
-      doc.line(valueX, remarksY + 1, valueX + 40, remarksY + 1);
+      doc.line(28, remarksY + 1, 28 + commonWidth, remarksY + 1);
 
       const sigName = 'ENGR. JEFFREY DELOS SANTOS JR.';
       const sigTitle = 'Waterworks Supervisor';
@@ -191,7 +204,7 @@ const AdminInterruptionsPage = () => {
       const nameWidth = doc.getTextWidth(sigName);
       doc.line(sigX - nameWidth, remarksY + 1, sigX, remarksY + 1);
 
-      doc.setFontSize(7);
+      doc.setFontSize(8);
       doc.setFont('helvetica', 'normal');
       doc.text(sigTitle, sigX, remarksY + 4, { align: 'right' });
 
@@ -219,17 +232,21 @@ const AdminInterruptionsPage = () => {
 
       if (error) throw error;
 
-      // Generate PDF if approved
+      // Send SMS notification if approved
       if (newStatus === 'approved') {
         const report = interruptions.find(r => r.id === id);
         if (report) {
+          // Send SMS to reporter
+          await sendApprovalSMS(report);
+
+          // Generate PDF
           await generateJobOrderPDF(report);
         }
       }
 
       // Refresh list
       setSuccessMessage(
-        newStatus === 'approved' ? 'Report has been successfully approved and transferred to Reports.' :
+        newStatus === 'approved' ? 'Report has been successfully approved.' :
           newStatus === 'rejected' ? 'Report has been successfully rejected.' :
             'Report details have been successfully updated.'
       );
@@ -238,6 +255,74 @@ const AdminInterruptionsPage = () => {
     } catch (error) {
       console.error('Error updating status:', error);
       alert('Failed to update status');
+    }
+  };
+
+  const sendApprovalSMS = async (report: any) => {
+    try {
+      const contactNumber = report.contact_number || report.contact;
+
+      // Validate contact number exists and is in correct format
+      if (!contactNumber) {
+        console.warn('No contact number found for report:', report.id);
+        return;
+      }
+
+      // Validate phone number format (should be 11 digits starting with 09)
+      const phoneRegex = /^09\d{9}$/;
+      if (!phoneRegex.test(contactNumber)) {
+        console.warn('Invalid phone number format:', contactNumber);
+        return;
+      }
+
+      // Get session for authentication
+      const { data: { session } } = await supabase.auth.getSession();
+
+      console.log('--- SMS DEBUG ---');
+      console.log('Session exists:', !!session);
+      console.log('User ID:', session?.user?.id);
+      console.log('Token exists:', !!session?.access_token);
+      console.log('Supabase URL:', SUPABASE_URL);
+      console.log('Anon Key exists:', !!SUPABASE_ANON_KEY);
+
+      if (!session) {
+        console.error('No active session for SMS sending');
+        return;
+      }
+
+      // Prepare SMS message
+      const smsMessage = `Thank you for reporting the water interruption. We have received your report and are currently reviewing it.`;
+
+      // Call the IPROG SMS Edge Function using Supabase Client (handles Auth automatically)
+      const { data, error } = await supabase.functions.invoke('send-sms-iprog', {
+        body: {
+          phoneNumber: contactNumber,
+          message: smsMessage
+        }
+      });
+
+      if (error) {
+        console.error('Failed to send approval SMS (Invoke Error):', error);
+        // Attempt to parse if it's a JSON error body
+        if (error instanceof Error && error.message) {
+          try {
+            const parsed = JSON.parse(error.message);
+            console.error('Parsed Error Details:', parsed);
+          } catch (e) {
+            // Not JSON
+          }
+        }
+      } else {
+        console.log('SMS Response Data:', data);
+        if (data && data.success) {
+          console.log('✓ Approval SMS sent successfully to:', contactNumber);
+        } else {
+          console.error('Failed to send approval SMS (API Error):', data?.error || 'Unknown error');
+        }
+      }
+    } catch (error) {
+      // Log error but don't block the approval process
+      console.error('Error sending approval SMS:', error);
     }
   };
 
@@ -685,7 +770,7 @@ const AdminInterruptionsPage = () => {
                       }}
                       className="flex-1 py-3 bg-red-500 text-white rounded-xl font-semibold hover:bg-red-600 transition-all duration-300 shadow-lg whitespace-nowrap cursor-pointer"
                     >
-                      Reject Report
+                      Reject
                     </button>
                     <button
                       type="button"
@@ -696,7 +781,7 @@ const AdminInterruptionsPage = () => {
                       }}
                       className="flex-1 py-3 bg-green-500 text-white rounded-xl font-semibold hover:bg-green-600 transition-all duration-300 shadow-lg whitespace-nowrap cursor-pointer"
                     >
-                      Approve
+                      Accept
                     </button>
                   </div>
                 )}

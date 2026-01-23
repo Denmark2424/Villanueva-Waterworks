@@ -156,9 +156,9 @@ const AdminOverviewPage = () => {
                     key={index}
                     variants={itemVariants}
                     whileHover={{ scale: 1.02, translateY: -5 }}
-                    className="bg-white rounded-2xl p-6 shadow-md hover:shadow-xl transition-all duration-300 border border-transparent hover:border-aqua/20"
+                    className="bg-white rounded-2xl px-6 py-4 shadow-md hover:shadow-xl transition-all duration-300 border border-transparent hover:border-aqua/20"
                   >
-                    <div className="flex items-start justify-between mb-4">
+                    <div className="flex items-center justify-between">
                       <div>
                         <p className="text-gray-500 text-sm font-bold uppercase tracking-wider mb-1">{stat.label}</p>
                         <p className="font-bold text-ocean text-3xl tracking-tight">{stat.value}</p>
