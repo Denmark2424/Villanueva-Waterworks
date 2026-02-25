@@ -14,6 +14,7 @@ const AdminReportsPage = lazy(() => import('../pages/admin/reports/page'));
 const AdminInterruptionsPage = lazy(() => import('../pages/admin/interruptions/page'));
 const AdminReportChartPage = lazy(() => import('../pages/admin/report-chart/page'));
 const AdminSMSPage = lazy(() => import('../pages/admin/sms/page'));
+const AdminSettingsPage = lazy(() => import('../pages/admin/settings/page'));
 const NotFound = lazy(() => import('../pages/NotFound'));
 import ProtectedRoute from '../components/ProtectedRoute';
 
@@ -83,6 +84,14 @@ const routes: RouteObject[] = [
     element: (
       <ProtectedRoute allowedRoles={['admin']}>
         <AdminSMSPage />
+      </ProtectedRoute>
+    ),
+  },
+  {
+    path: '/4dm1n7p4n3l/53tt1ng5',
+    element: (
+      <ProtectedRoute allowedRoles={['admin']}>
+        <AdminSettingsPage />
       </ProtectedRoute>
     ),
   },

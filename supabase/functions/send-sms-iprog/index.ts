@@ -28,36 +28,48 @@ serve(async (req) => {
         // Use service role key if available, otherwise anon key
         const supabase = createClient(supabaseUrl, supabaseServiceKey || supabaseAnonKey);
 
-        // Get authorization header
-        const authHeader = req.headers.get('Authorization');
-        if (!authHeader) {
-            console.error('Missing Authorization header');
-            throw new Error('Missing authorization header - request must be authenticated');
-        }
-
-        // Verify the user's JWT token
-        const token = authHeader.replace('Bearer ', '');
-        console.log('Verifying token with Supabase Auth...');
-
-        // CRITICAL: We use the supabase client to verify the token.
-        // If this fails, it means the token is not a valid user token for this specific project.
-        const { data: { user }, error: authError } = await supabase.auth.getUser(token);
-
-        if (authError || !user) {
-            console.error('Auth verification failed:', authError);
-            // More descriptive error to distinguish between Gateway and Code errors
-            const detail = authError?.message || 'Invalid user session';
-            throw new Error(`VERIFICATION_ERROR: ${detail}. Please try logging out and back in.`);
-        }
-
-        console.log('User verified successfully:', user.id);
-
-        // Parse request body
+        // Parse request body early so we can check for adminId if auth token is invalid
         const body = await req.json().catch(e => {
             console.error('JSON parse error:', e);
             return {};
         });
-        const { notificationId, senderName, phoneNumber, message } = body;
+        const { notificationId, senderName, phoneNumber, message, adminId } = body;
+
+        // Get authorization header
+        const authHeader = req.headers.get('Authorization');
+        let authorizedUser = null;
+
+        if (authHeader) {
+            // Verify the user's JWT token
+            const token = authHeader.replace('Bearer ', '');
+            console.log('Attempting standard Supabase Auth verification...');
+
+            const { data: { user }, error: authError } = await supabase.auth.getUser(token);
+            if (!authError && user) {
+                authorizedUser = user;
+                console.log('User verified via standard Supabase Auth:', user.id);
+            }
+        }
+
+        // If standard auth failed, check custom admin_users table
+        if (!authorizedUser && adminId) {
+            console.log('Attempting custom Admin Auth verification for ID:', adminId);
+            const { data: adminUser, error: adminError } = await supabase
+                .from('admin_users')
+                .select('id')
+                .eq('id', adminId)
+                .single();
+
+            if (!adminError && adminUser) {
+                authorizedUser = { id: adminUser.id };
+                console.log('User verified via custom admin_users table:', adminUser.id);
+            }
+        }
+
+        if (!authorizedUser) {
+            console.error('All authentication methods failed');
+            throw new Error(`VERIFICATION_ERROR: unauthorized access. Please try logging out and back in.`);
+        }
 
         // Validated State
         let messageToSend = '';

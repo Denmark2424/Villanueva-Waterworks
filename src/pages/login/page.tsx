@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 
 const LoginPage = () => {
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
@@ -24,12 +24,12 @@ const LoginPage = () => {
     setLoading(true);
 
     try {
-      const success = await login(email, password);
+      const success = await login(username, password);
       if (success) {
         // Navigation happens in the effect or here, but let's be explicit
         navigate('/4dm1n7p4n3l');
       } else {
-        setError('Invalid email or password');
+        setError('Invalid username or password');
       }
     } catch (err) {
       setError('An error occurred during login');
@@ -45,16 +45,16 @@ const LoginPage = () => {
       <div className="hidden lg:flex lg:w-5/12 bg-gradient-to-br from-ocean via-ocean-light to-aqua relative overflow-hidden">
         <div className="absolute inset-0">
           <img
-            src="https://readdy.ai/api/search-image?query=modern%20water%20treatment%20facility%20with%20blue%20pipes%20and%20clean%20water%20flowing%20through%20transparent%20tubes%2C%20professional%20industrial%20photography%20with%20bright%20lighting%20and%20technical%20equipment%20visible&width=800&height=1200&seq=login-bg-1&orientation=portrait"
+            src="/hero-bg.jpg"
             alt="Water Infrastructure"
             className="w-full h-full object-cover object-top opacity-20"
           />
         </div>
         <div className="relative z-10 flex flex-col items-center justify-center w-full p-12 text-center">
           <img
-            src="https://public.readdy.ai/ai/img_res/8a0b382a-a232-4d66-b141-1b1ec053e93f.png"
+            src="/logo.jpg"
             alt="Villanueva Waterworks"
-            className="w-32 h-32 object-contain mb-6"
+            className="w-32 h-32 object-contain mb-6 rounded-full"
           />
           <h2 className="font-serif font-bold text-white text-4xl mb-4">Villanueva Waterworks</h2>
           <p className="text-white/90 text-lg max-w-md">
@@ -80,15 +80,15 @@ const LoginPage = () => {
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="block text-sm font-semibold text-ocean mb-2">Email Address</label>
+              <label className="block text-sm font-semibold text-ocean mb-2">Username</label>
               <div className="relative">
-                <i className="ri-mail-line absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                <i className="ri-user-line absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"></i>
                 <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
                   required
-                  placeholder="Enter your email"
+                  placeholder="Enter your username"
                   className="w-full pl-12 pr-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-aqua focus:border-transparent text-sm"
                 />
               </div>
@@ -115,17 +115,6 @@ const LoginPage = () => {
                 </button>
               </div>
             </div>
-
-            <div className="flex items-center justify-between">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input type="checkbox" className="w-4 h-4 text-aqua focus:ring-aqua rounded cursor-pointer" />
-                <span className="text-sm text-gray-600">Remember me</span>
-              </label>
-              <a href="#" className="text-sm text-aqua hover:text-aqua-light font-medium cursor-pointer">
-                Forgot Password?
-              </a>
-            </div>
-
             <button
               type="submit"
               disabled={loading}

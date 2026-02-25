@@ -319,29 +319,19 @@ const AdminSMSPage = () => {
         setSendingId(notificationId);
 
         try {
-          // @ts-ignore - access_token exists on session
-          const { data: { session } } = await supabase.auth.getSession();
-
-          if (!session) {
+          if (!user) {
             openAlert('Authentication Required', 'You must be logged in to send SMS', true);
             return;
           }
-
-          console.log('--- SMS SEND DIAGNOSTICS ---');
-          console.log('Project URL:', SUPABASE_URL);
-          console.log('Access Token Presence:', !!session?.access_token);
-          console.log('Access Token (first 15):', session?.access_token?.substring(0, 15));
-          console.log('Anon Key Presence:', !!SUPABASE_ANON_KEY);
-          console.log('Anon Key (first 15):', SUPABASE_ANON_KEY?.substring(0, 15));
 
           const response = await fetch(`${SUPABASE_URL}/functions/v1/send-sms-iprog`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
               'apikey': SUPABASE_ANON_KEY || '',
-              'Authorization': `Bearer ${session?.access_token}`
+              'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
             },
-            body: JSON.stringify({ notificationId })
+            body: JSON.stringify({ notificationId, adminId: user.id })
           });
 
           console.log('Fetch Response Status:', response.status);

@@ -28,13 +28,28 @@ const Footer = () => {
                 </Link>
               </li>
               <li>
+                <Link to="/r3p0rt5ubm1t" className="text-gray-300 hover:text-aqua transition-colors duration-300 text-sm cursor-pointer">
+                  Submit Report
+                </Link>
+              </li>
+              <li>
                 <Link to="/v13w7r3p0rt5" className="text-gray-300 hover:text-aqua transition-colors duration-300 text-sm cursor-pointer">
                   Public Reports
                 </Link>
               </li>
               <li>
+                <Link to="/v13w-ch4rt5" className="text-gray-300 hover:text-aqua transition-colors duration-300 text-sm cursor-pointer">
+                  Report Chart
+                </Link>
+              </li>
+              <li>
                 <Link to="/1nf04b0ut" className="text-gray-300 hover:text-aqua transition-colors duration-300 text-sm cursor-pointer">
-                  About Us
+                  About
+                </Link>
+              </li>
+              <li>
+                <Link to="/h3lp9u1d3" className="text-gray-300 hover:text-aqua transition-colors duration-300 text-sm cursor-pointer">
+                  FAQs
                 </Link>
               </li>
             </ul>

@@ -3,18 +3,17 @@ import { supabase } from '../lib/supabase';
 
 interface User {
   id: string;
-  email: string;
+  username: string;
   name: string;
   role: 'admin' | 'user';
-  phone?: string;
 }
 
 interface AuthContextType {
   user: User | null;
-  login: (email: string, password: string) => Promise<boolean>;
-  register: (email: string, password: string, name: string, phone: string) => Promise<boolean>;
+  login: (username: string, password: string) => Promise<boolean>;
   logout: () => void;
   updateProfile: (data: Partial<User>) => void;
+  updateCredentials: (username: string, currentPassword?: string, newPassword?: string) => Promise<{ success: boolean; error?: string }>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -32,110 +31,83 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Check active session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) {
-        fetchProfile(session.user.id, session.user.email!);
-      } else {
-        setLoading(false);
-      }
-    });
+    // Check locally stored session
+    const checkSession = async () => {
+      const storedUserId = localStorage.getItem('custom_auth_user_id');
 
-    // Listen for changes
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        fetchProfile(session.user.id, session.user.email!);
-      } else {
-        setUser(null);
-        setLoading(false);
-      }
-    });
+      if (storedUserId) {
+        try {
+          const { data, error } = await supabase
+            .from('admin_users')
+            .select('*')
+            .eq('id', storedUserId)
+            .single();
 
-    return () => subscription.unsubscribe();
+          if (data && !error) {
+            setUser({
+              id: data.id,
+              username: data.username,
+              name: data.full_name || data.username,
+              role: data.role as 'admin' | 'user',
+            });
+          } else {
+            localStorage.removeItem('custom_auth_user_id');
+          }
+        } catch (error) {
+          console.error('Session restore error:', error);
+          localStorage.removeItem('custom_auth_user_id');
+        }
+      }
+      setLoading(false);
+    };
+
+    checkSession();
   }, []);
 
-  const fetchProfile = async (userId: string, email: string) => {
+  const login = async (username: string, password: string): Promise<boolean> => {
     try {
-      const { data, error } = await supabase
-        .from('admin_users')
-        .select('*')
-        .eq('id', userId)
-        .single();
+      // We call a secure Postgres function to verify the password using pgcrypto.
+      // E.g., SELECT * FROM verify_admin_login('admin', 'password')
+      const { data, error } = await supabase.rpc('verify_admin_login', {
+        p_username: username,
+        p_password: password
+      });
 
-      if (error) {
-        console.error('Error fetching profile:', error);
+      if (error || !data || data.length === 0) {
+        console.error('Login error:', error?.message || 'Invalid credentials');
+        return false;
       }
 
-      if (data) {
-        setUser({
-          id: userId,
-          email,
-          name: data.full_name || email,
-          role: data.role as 'admin' | 'user',
-        });
-      } else {
-        // Fallback if profile doesn't exist yet (unlikely with trigger, but good for safety)
-        setUser({
-          id: userId,
-          email,
-          name: email,
-          role: 'user',
-        });
-      }
-    } catch (error) {
-      console.error('Error in fetchProfile:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+      const userData = data[0];
 
-  const login = async (email: string, password: string): Promise<boolean> => {
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
+      // Store session locally
+      localStorage.setItem('custom_auth_user_id', userData.id);
 
-    if (error) {
-      console.error('Login error:', error.message);
+      setUser({
+        id: userData.id,
+        username: userData.username,
+        name: userData.full_name || userData.username,
+        role: userData.role as 'admin' | 'user',
+      });
+
+      return true;
+    } catch (err) {
+      console.error('Login exception:', err);
       return false;
     }
-    return true;
   };
 
-  const register = async (email: string, password: string, name: string, phone: string): Promise<boolean> => {
-    const { error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: {
-          full_name: name,
-          phone: phone,
-        },
-      },
-    });
-
-    if (error) {
-      console.error('Register error:', error.message);
-      return false;
-    }
-    return true;
-  };
-
-  const logout = async () => {
-    await supabase.auth.signOut();
+  const logout = () => {
+    localStorage.removeItem('custom_auth_user_id');
     setUser(null);
   };
 
   const updateProfile = async (data: Partial<User>) => {
     if (!user) return;
 
-    // Update local state optimistic
     const updatedUser = { ...user, ...data };
     setUser(updatedUser);
 
-    // Update Supabase
     const { error } = await supabase
       .from('admin_users')
       .update({
@@ -145,12 +117,36 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     if (error) {
       console.error('Error updating profile:', error);
-      // Revert if needed, or handle error
+    }
+  };
+
+  const updateCredentials = async (newUsername: string, currentPassword?: string, newPassword?: string) => {
+    if (!user) return { success: false, error: 'Not logged in' };
+
+    try {
+      const { error } = await supabase.rpc('update_admin_credentials', {
+        p_user_id: user.id,
+        p_new_username: newUsername,
+        p_current_password: currentPassword || null,
+        p_new_password: newPassword || null
+      });
+
+      if (error) {
+        console.error('Error updating credentials:', error);
+        return { success: false, error: error.message };
+      }
+
+      // Update local state with the new username
+      setUser({ ...user, username: newUsername });
+      return { success: true };
+    } catch (err: any) {
+      console.error('Exception updating credentials:', err);
+      return { success: false, error: err.message || 'An unexpected error occurred' };
     }
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, register, logout, updateProfile }}>
+    <AuthContext.Provider value={{ user, login, logout, updateProfile, updateCredentials }}>
       {!loading && children}
     </AuthContext.Provider>
   );

@@ -2,8 +2,10 @@ import { useState, useEffect } from 'react';
 import AdminLayout from '../../../components/feature/AdminLayout';
 import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY } from '../../../lib/supabase';
 import jsPDF from 'jspdf';
+import { useAuth } from '../../../contexts/AuthContext';
 
 const AdminInterruptionsPage = () => {
+  const { user } = useAuth();
   const [interruptions, setInterruptions] = useState<any[]>([]); // Initialize with empty array
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
@@ -275,50 +277,39 @@ const AdminInterruptionsPage = () => {
         return;
       }
 
-      // Get session for authentication
-      const { data: { session } } = await supabase.auth.getSession();
-
-      console.log('--- SMS DEBUG ---');
-      console.log('Session exists:', !!session);
-      console.log('User ID:', session?.user?.id);
-      console.log('Token exists:', !!session?.access_token);
-      console.log('Supabase URL:', SUPABASE_URL);
-      console.log('Anon Key exists:', !!SUPABASE_ANON_KEY);
-
-      if (!session) {
-        console.error('No active session for SMS sending');
+      if (!user) {
+        console.error('No active admin session for SMS sending');
         return;
       }
 
       // Prepare SMS message
       const smsMessage = `Thank you for reporting the water interruption. We have received your report and are currently reviewing it.`;
 
-      // Call the IPROG SMS Edge Function using Supabase Client (handles Auth automatically)
-      const { data, error } = await supabase.functions.invoke('send-sms-iprog', {
-        body: {
+      console.log('--- TRANSACTIONAL SMS DEBUG ---');
+      console.log('Target:', contactNumber);
+      console.log('Admin ID:', user.id);
+
+      // Call the IPROG SMS Edge Function using manual fetch (bypassing Supabase Auth requirement)
+      const response = await fetch(`${SUPABASE_URL}/functions/v1/send-sms-iprog`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': SUPABASE_ANON_KEY || '',
+          'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
+        },
+        body: JSON.stringify({
           phoneNumber: contactNumber,
-          message: smsMessage
-        }
+          message: smsMessage,
+          adminId: user.id
+        })
       });
 
-      if (error) {
-        console.error('Failed to send approval SMS (Invoke Error):', error);
-        // Attempt to parse if it's a JSON error body
-        if (error instanceof Error && error.message) {
-          try {
-            const parsed = JSON.parse(error.message);
-            console.error('Parsed Error Details:', parsed);
-          } catch (e) {
-            // Not JSON
-          }
-        }
+      const data = await response.json().catch(() => ({ success: false, error: 'Failed to parse response' }));
+
+      if (!response.ok || !data.success) {
+        console.error('Failed to send approval SMS:', data.error || 'Unknown error');
       } else {
-        console.log('SMS Response Data:', data);
-        if (data && data.success) {
-          console.log('✓ Approval SMS sent successfully to:', contactNumber);
-        } else {
-          console.error('Failed to send approval SMS (API Error):', data?.error || 'Unknown error');
-        }
+        console.log('✓ Approval SMS sent successfully to:', contactNumber);
       }
     } catch (error) {
       // Log error but don't block the approval process
